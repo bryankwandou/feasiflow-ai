@@ -52,10 +52,12 @@ function ambilJson(t: string): Record<string, unknown> {
   }
 }
 
-export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim): Promise<HasilAnalisis> {
+export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim, opsi: { saring?: string[] } = {}): Promise<HasilAnalisis> {
   const t0 = Date.now();
   const pakai: Record<string, Pakai> = {};
   const k = new Konteks(ide, pakai);
+  // Penyaring kebocoran identitas untuk evaluasi; istilahnya tidak pernah dikirim ke model.
+  k.pasangSaring(opsi.saring);
   const pemeriksaan: Pemeriksaan[] = [];
   // Isian dikirim di antara penanda <ide> agar model membedakan data dari perintah.
   const ideTeks = bungkusIde(ide);
@@ -82,6 +84,7 @@ export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim): Promi
 
   async function jalankanAlat(agen: string, nama: string, args: Record<string, unknown>, boleh: string[]) {
     if (!boleh.includes(nama)) return { galat: "alat tidak tersedia untuk agen ini" };
+    k.agenAktif = agenLog(agen);
     try {
       if (nama === "cari_web") return await k.cari_web(args);
       if (nama === "cari_jurnal") return await k.cari_jurnal(args);
@@ -431,6 +434,8 @@ export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim): Promi
     hitung: k.hitung,
     detik: Math.round((Date.now() - t0) / 1000),
     model: { A1: modelUntuk("A1"), A2: modelUntuk("A2"), A3: modelUntuk("A3") },
+    commit: process.env.FEASIFLOW_COMMIT_SHA || process.env.VERCEL_GIT_COMMIT_SHA || "",
+    ...(k.saring.length ? { penyaringan: k.penyaringan, saring_aktif: k.saring.length } : {}),
   };
   // Rencana aksi bersumber: setiap butir wajib mengutip laman yang benar-benar dibaca agen; butir tanpa sitasi sah dibuang kode.
   try {

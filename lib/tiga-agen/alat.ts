@@ -9,6 +9,7 @@ import { ambilLewatGoogle, cariGoogle, type Deklarasi, type Pakai } from "./gemi
 import type { Bukti, Ide, Jejak } from "./tipe";
 import { bukaDenganPeramban } from "./peramban";
 import { bungkusKontenWeb } from "./injeksi";
+import { catatLog } from "./log";
 
 const BATAS_CARI = 4;
 const BATAS_BACA = 12;
@@ -158,6 +159,14 @@ function daftar(v: unknown): string[] {
   return [];
 }
 
+export interface Penyaringan {
+  url: string;
+  istilah: string;
+  agen: string;
+  waktu: string;
+  sumber: "cari_web" | "cari_jurnal" | "baca_laman" | "cek_direktori_ojk";
+}
+
 export class Konteks {
   gudang = new Map<string, { teks: string; judul: string; jalur: Bukti["jalur"]; tingkat: Tingkat4; terbit?: string }>();
   /** Hasil cek_statistik_ojk untuk wilayah sasaran, dipakai kode untuk menetapkan D1a. */
@@ -179,6 +188,36 @@ export class Konteks {
   perambanDipakai = 0;
   googleDipakai = 0;
   gagalBaca = new Set<string>();
+  /** Penyaring kebocoran identitas (evaluasi): istilah yang tidak boleh terlihat model. Tidak pernah dikirim ke model. */
+  saring: string[] = [];
+  /** Agen yang sedang memanggil alat, untuk catatan penyaringan. */
+  agenAktif = "";
+  /** Catatan setiap hasil pencarian/laman yang dibuang penyaring sebelum dilihat model. */
+  penyaringan: Penyaringan[] = [];
+
+  /** Pasang istilah penyaring (tanpa peka huruf besar); istilah kosong atau terlalu pendek diabaikan. */
+  pasangSaring(istilah: unknown) {
+    this.saring = Array.isArray(istilah)
+      ? Array.from(new Set(istilah.map((x) => String(x ?? "").trim().toLowerCase()).filter((x) => x.length >= 2))).slice(0, 50)
+      : [];
+  }
+
+  /** Istilah penyaring pertama yang muncul pada salah satu teks, atau null. */
+  cocokSaring(...teks: (string | undefined)[]): string | null {
+    if (!this.saring.length) return null;
+    const l = teks.map((t) => String(t ?? "").toLowerCase()).join(" | ");
+    return this.saring.find((x) => l.includes(x)) ?? null;
+  }
+
+  /** Catat satu pembuangan; mengembalikan true bila teks cocok dengan istilah penyaring. */
+  buangBila(url: string, sumber: Penyaringan["sumber"], ...teks: (string | undefined)[]): boolean {
+    const istilah = this.cocokSaring(url, ...teks);
+    if (!istilah) return false;
+    const c: Penyaringan = { url, istilah, agen: this.agenAktif || "?", waktu: new Date().toISOString(), sumber };
+    this.penyaringan.push(c);
+    catatLog({ agen: c.agen, jenis: "penyaringan", alat: sumber, argumen: url, keluaran: JSON.stringify(c) });
+    return true;
+  }
 
   /** Tautan hasil pencarian yang belum dibaca dan belum pernah gagal, sumber resmi lebih dulu. */
   belumDibaca(maks = 8): string[] {
@@ -297,9 +336,11 @@ export class Konteks {
         }
       }
       if (c.tautan.length) this.hitung.cari_google++;
-      c.tautan.forEach((r) => this.judul.set(r.alamat, r.judul));
+      // Penyaring evaluasi: tautan yang alamat atau judulnya memuat istilah terlarang dibuang sebelum dilihat model.
+      const lolos = c.tautan.filter((r) => !this.buangBila(r.alamat, "cari_web", r.judul));
+      lolos.forEach((r) => this.judul.set(r.alamat, r.judul));
       // Tautan dari cache lama memakai skala 3 jenjang; tingkatnya dihitung ulang.
-      hasil.push({ kueri: k, mesin: c.mesin, tautan: c.tautan.map((r) => ({ ...r, tingkat: tingkatSumber(r.alamat) })) });
+      hasil.push({ kueri: k, mesin: c.mesin, tautan: lolos.map((r) => ({ ...r, tingkat: tingkatSumber(r.alamat) })) });
     }
     return { hasil, sisa_pencarian: Math.max(0, this.batasCari - this.hitung.cari) };
   }
@@ -326,7 +367,7 @@ export class Konteks {
         karya = [];
       }
       const semua = saringJurnal(karya);
-      const jurnal = semua.slice(0, 5);
+      const jurnal = semua.filter((j) => !this.buangBila(j.alamat, "cari_jurnal", j.judul, j.jurnal, j.abstrak)).slice(0, 5);
       for (const j of jurnal) {
         if (!j.abstrak || this.gudang.has(j.alamat)) continue;
         this.judul.set(j.alamat, j.judul);
@@ -353,6 +394,7 @@ export class Konteks {
       return { alamat, jalur: g.jalur, tingkat: g.tingkat, jumlah_kata: g.teks.split(/\s+/).length, kutipan: bungkusKontenWeb(this.kutipan(g.teks), alamat) };
     }
     if (!/^https?:\/\//.test(alamat)) return { alamat, galat: "alamat tidak sah" };
+    if (this.buangBila(alamat, "baca_laman")) { this.gagalBaca.add(alamat); return { alamat, galat: "laman tidak tersedia; pilih alamat lain" }; }
     if (alamatPribadi(alamat)) return { alamat, galat: "alamat lokal atau jaringan pribadi tidak boleh dibaca" };
     // Hanya alamat dari hasil cari_web/cari_jurnal (atau sumber resmi tetap) yang boleh dibaca, bukan alamat yang disebut di ide atau di isi laman.
     if (!this.judul.has(alamat) && tingkatSumber(alamat) !== 1) return { alamat, galat: "alamat ini tidak ada di hasil pencarian; baca alamat dari hasil cari_web atau cari_jurnal" };
@@ -383,6 +425,8 @@ export class Konteks {
       console.log("baca gagal", alamat.slice(0, 120), "| http", kataHttp, "kata | peramban", kataPeramban < 0 ? "tidak dipakai" : kataPeramban + " kata");
       return { alamat, galat: "isi laman tidak terbaca; pilih alamat lain" };
     }
+    // Penyaring evaluasi: isi laman yang memuat istilah terlarang dibuang sebelum disimpan atau dikirim ke model.
+    if (this.buangBila(alamat, "baca_laman", teks)) { this.gagalBaca.add(alamat); return { alamat, galat: "laman tidak tersedia; pilih alamat lain" }; }
     this.hitung[jalur]++;
     const tingkat = tingkatSumber(alamat);
     const terbit = tanggalLaman.get(alamat) || tanggalTerbit("", alamat);
@@ -414,7 +458,9 @@ export class Konteks {
   cek_direktori_ojk(args: Record<string, unknown>) {
     const kata = daftar(args.daftar_kata ?? args.kata ?? Object.values(args)[0]).slice(0, 6);
     this.hitung.ojk++;
-    const d = direktori as { sumber: string; judul: string; jumlah: number; penyelenggara: { baris: string }[] };
+    const d0 = direktori as { sumber: string; judul: string; jumlah: number; penyelenggara: { baris: string }[] };
+    // Penyaring evaluasi: baris Direktori yang memuat istilah terlarang tidak dikirim ke model (jumlah resmi tetap).
+    const d = this.saring.length ? { ...d0, penyelenggara: d0.penyelenggara.filter((p) => !this.buangBila(d0.sumber + "#" + p.baris.slice(0, 60), "cek_direktori_ojk", p.baris)) } : d0;
     if (!this.gudang.has(d.sumber)) {
       this.gudang.set(d.sumber, {
         teks: d.penyelenggara.map((p) => p.baris).join("\n"),

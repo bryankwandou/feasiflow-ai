@@ -93,6 +93,9 @@ export default async function Admin({ searchParams }: { searchParams: { salah?: 
             <a className="underline underline-offset-2" href="/api/admin/ekspor?format=csv">CSV</a>
             <a className="underline underline-offset-2" href="/api/admin/ekspor?format=json&isi=log">Ekspor semua log JSON</a>
             <a className="underline underline-offset-2" href="/api/admin/ekspor?format=csv&isi=log">CSV</a>
+            <a className="underline underline-offset-2" href="/api/admin/survei?format=json">Ekspor survei JSON</a>
+            <a className="underline underline-offset-2" href="/api/admin/survei?format=csv">CSV</a>
+            <a className="underline underline-offset-2" href="/survei">Formulir survei</a>
           </span>
         </nav>
 

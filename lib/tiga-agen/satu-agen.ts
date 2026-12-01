@@ -32,10 +32,12 @@ export function bacaSkor(d: Record<string, unknown>) {
   return { skor, tidak_sah };
 }
 
-export async function jalankanSatuAgen(ide: Ide) {
+export async function jalankanSatuAgen(ide: Ide, opsi: { saring?: string[] } = {}) {
   const t0 = Date.now();
   const pakai: Record<string, Pakai> = {};
   const k = new Konteks(ide, pakai);
+  k.pasangSaring(opsi.saring);
+  k.agenAktif = "K2";
   // Aturan data sama dengan K3: isian di antara penanda <ide>, hasil alat dibungkus, pola instruksi dicatat.
   const ideTeks = bungkusIde(ide);
   const rekam = new Perekam();
@@ -98,6 +100,8 @@ export async function jalankanSatuAgen(ide: Ide) {
     keputusan: rekam.keputusan, injeksi: rekam.injeksi, metrik_agentik: rekam.metrik(), versi_prompt: VERSI_PROMPT,
     laman_terbaca: k.lamanTerbaca, angka_diperiksa: angka.diperiksa.length, angka_tanpa_bukti: angka.hilang,
     indikator_bersumber_laman: sumberSah, jejak: k.jejak, hitung: k.hitung, pakai,
-    model: modelUntuk("A1"), detik: Math.round((Date.now() - t0) / 1000),
+    model: modelUntuk("A1"), commit: process.env.FEASIFLOW_COMMIT_SHA || process.env.VERCEL_GIT_COMMIT_SHA || "",
+    ...(k.saring.length ? { penyaringan: k.penyaringan, saring_aktif: k.saring.length } : {}),
+    detik: Math.round((Date.now() - t0) / 1000),
   };
 }

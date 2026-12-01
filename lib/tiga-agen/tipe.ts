@@ -202,6 +202,12 @@ export interface HasilAnalisis {
   bep_bulan?: number | null;
   detik: number;
   model: Record<string, string>;
+  /** SHA commit GitHub yang dibangun (sama dengan /api/versi). */
+  commit?: string;
+  /** Penyaring kebocoran identitas (evaluasi): setiap hasil yang dibuang sebelum dilihat model. Istilahnya tidak ditampilkan di UI publik. */
+  penyaringan?: import("./alat").Penyaringan[];
+  /** Jumlah istilah penyaring yang aktif (istilahnya sendiri tidak disimpan di sini). */
+  saring_aktif?: number;
 }
 
 export type Kirim = (ev: Record<string, unknown>) => void;

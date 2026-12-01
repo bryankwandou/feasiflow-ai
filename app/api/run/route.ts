@@ -19,13 +19,15 @@ export async function POST(request: Request) {
   if (!kunci()) {
     return NextResponse.json({ error: "GEMINI_API_KEY belum diatur" }, { status: 500 });
   }
-  let body: { params?: Partial<Ide>; sessionId?: string; putaran?: number };
+  let body: { params?: Partial<Ide> & { saring?: unknown }; sessionId?: string; putaran?: number };
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: "Badan permintaan bukan JSON" }, { status: 400 });
   }
   const p = body.params || {};
+  // Isian tersembunyi untuk evaluasi; tidak masuk ide sehingga tidak pernah dikirim ke model.
+  const saring = Array.isArray(p.saring) ? p.saring.map(String) : undefined;
   let ide = bacaIde(p);
   for (const k of ["produk", "segmen", "wilayah", "saluran", "pendapatan", "deskripsi"] as const) ide[k] = ide[k] || "";
   const sessionId = String(body.sessionId || `sf_${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80) || `sf_${Date.now()}`;
@@ -73,10 +75,12 @@ export async function POST(request: Request) {
       try { controller.enqueue(enc.encode(": denyut\n\n")); } catch { /* abaikan */ }
     }, 10000);
     try {
-      const hasil = await denganLog(sessionId, VERSI, () => jalankan(ide, sessionId, kirim));
+      const hasil = await denganLog(sessionId, VERSI, () => jalankan(ide, sessionId, kirim, { saring }));
       if (gerbang.catatan) hasil.periksa_isian = gerbang.catatan;
       await tuntas(sessionId, hasil);
-      kirim({ event: "complete", agent: "a3", progress: 100, data: hasil });
+      // Catatan penyaringan disimpan di basis data, tetapi tidak dikirim ke peramban.
+      const { penyaringan: _p, ...publik } = hasil;
+      kirim({ event: "complete", agent: "a3", progress: 100, data: publik });
     } catch (err) {
       await gagal(sessionId, String(err));
       kirim({ event: "agent_error", message: String(err).slice(0, 400) });

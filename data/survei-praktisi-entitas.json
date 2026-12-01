@@ -1,0 +1,7 @@
+{
+  "keterangan": "Isi larik entitas dengan 5 entitas tersamar untuk formulir /survei/praktisi/entitas. Selama larik kosong, halaman menampilkan 'belum dibuka'. Ringkasan tidak boleh memuat nama entitas asli. id_sesi adalah id analisis sistem (tautan /analyze/<id_sesi>) dan baru ditampilkan setelah praktisi mengunci kelas di bagian 1.",
+  "contoh_struktur": [
+    { "kode": "E1", "ringkasan": "Penyelenggara LPBBTI produktif yang menyalurkan modal kerja kepada UMKM di Jawa lewat aplikasi; pendapatan dari biaya layanan.", "id_sesi": "sf_1234567890" }
+  ],
+  "entitas": []
+}

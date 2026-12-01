@@ -6,7 +6,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 export type AgenLog = "Pemeriksa" | "A1" | "A2" | "A3" | "K1" | "K2" | "Kode" | string;
-export type JenisLog = "panggilan_model" | "panggilan_alat" | "penolakan_pemeriksa" | "penetapan_kode" | "isian_ditolak";
+export type JenisLog = "panggilan_model" | "panggilan_alat" | "penolakan_pemeriksa" | "penetapan_kode" | "isian_ditolak" | "penyaringan";
 
 export interface BarisLog {
   id_analisis: string;

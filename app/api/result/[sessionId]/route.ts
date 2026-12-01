@@ -10,5 +10,7 @@ export async function GET(_request: Request, { params }: { params: { sessionId: 
   const b = await ambil(params.sessionId.slice(0, 80));
   if (!b) return NextResponse.json({ status: "tidak_ada" });
   if (b.status === "berjalan" && b.umur_detik > 360) return NextResponse.json({ status: "gagal", galat: "Analisis terhenti sebelum selesai." });
-  return NextResponse.json({ status: b.status, hasil: b.hasil, galat: b.galat, ide: b.ide });
+  // Catatan penyaringan (evaluasi) hanya untuk admin; tidak dikirim ke halaman publik.
+  const hasil = b.hasil ? (({ penyaringan: _p, ...r }) => r)(b.hasil) : b.hasil;
+  return NextResponse.json({ status: b.status, hasil, galat: b.galat, ide: b.ide });
 }
