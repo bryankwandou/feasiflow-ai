@@ -3,6 +3,7 @@ import { jalankanPembanding } from "@/lib/tiga-agen/pembanding";
 import { kunci } from "@/lib/tiga-agen/gemini";
 import type { Ide } from "@/lib/tiga-agen/tipe";
 import { bacaIde, jawabanKlarifikasi, periksaIsian } from "@/lib/tiga-agen/pemeriksa-isian";
+import { bacaRezimModal } from "@/lib/tiga-agen/dinamis";
 import { denganLog } from "@/lib/tiga-agen/log";
 import { VERSI } from "@/lib/tiga-agen/prompt";
 import { tandaiDitolak } from "@/lib/tiga-agen/simpan";
@@ -21,6 +22,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Badan permintaan bukan JSON" }, { status: 400 });
   }
   const p = body.params || {};
+  // Rezim syarat modal saat pendaftaran entitas (rezim_modal atau tanggal_daftar), tersembunyi dari model; tanpa nilai = Rp25 miliar.
+  const rezimModal = bacaRezimModal(p as Record<string, unknown>);
   let ide = bacaIde(p);
   if (!ide.produk || !ide.deskripsi) {
     return NextResponse.json({ error: "Parameter tidak lengkap: produk dan deskripsi wajib diisi" }, { status: 400 });
@@ -35,7 +38,7 @@ export async function POST(request: Request) {
   }
   ide = gerbang.ide;
   try {
-    return NextResponse.json({ ...(await denganLog(idLog, VERSI, () => jalankanPembanding(ide))), ...(gerbang.catatan ? { periksa_isian: gerbang.catatan } : {}), id_log: idLog });
+    return NextResponse.json({ ...(await denganLog(idLog, VERSI, () => jalankanPembanding(ide, { rezimModal }))), ...(gerbang.catatan ? { periksa_isian: gerbang.catatan } : {}), id_log: idLog });
   } catch (e) {
     return NextResponse.json({ error: String(e).slice(0, 300) }, { status: 502 });
   }

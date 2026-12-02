@@ -4,7 +4,7 @@
 // Dipasang sama di ketiga route (run, satu-agen, pembanding) agar perbandingan K1/K2/K3 adil.
 
 import { LUAR_LPBBTI, LUAR_PRODUK } from "./aturan";
-import { bacaAngka } from "./dinamis";
+import { bacaAngka, bacaSdm } from "./dinamis";
 import { kataDikenal, wilayahDikenal } from "./kamus";
 import { catatLog } from "./log";
 import { deteksiInjeksi } from "./agentik";
@@ -169,7 +169,7 @@ export function periksaKode(ide: Partial<Ide>): HasilPeriksa {
     const v = nilai(ide, a.kunci);
     if (!v) continue;
     if (/(^|[^\d])-\s*\d|minus/i.test(v)) { tambah(a.kunci, "angka tidak boleh negatif", "tolak"); continue; }
-    const n = /\d/.test(v) && !/[a-qs-z]{4,}/i.test(v.replace(/rp|juta|miliar|ribu|triliun/gi, "")) ? bacaAngka(v, a.satuan) : null;
+    const n = /\d/.test(v) && !/[a-qs-z]{4,}/i.test(v.replace(/rp|juta|miliar|milyar|ribu|triliun/gi, "")) ? bacaAngka(v, a.satuan) : null;
     if (n === null || !Number.isFinite(n)) { tambah(a.kunci, `angka tidak terbaca, tulis bilangan dalam ${a.satuan} rupiah, misalnya 60`, "tolak"); continue; }
     if (n > a.maks) tambah(a.kunci, `angka ${n.toLocaleString("id-ID")} ${a.satuan} rupiah tidak wajar, periksa satuannya`, "peringatan");
     angka[a.kunci] = n;
@@ -291,7 +291,15 @@ export async function periksaIsian(
   const tolak = masalah.filter((m) => m.jenis === "tolak");
   const pertanyaan = agen.pertanyaan.slice(0, 3);
   const perlu = sampah.length > 0 || ((tolak.length > 0 || pertanyaan.length > 0) && putaran <= BATAS_PUTARAN);
-  const terbatas = Array.from(new Set([...tolak.map((m) => m.isian), ...agen.terbatas, ...(perlu ? [] : pertanyaan.map((q) => q.isian))])).filter((k) => k !== "umum");
+  // Angka yang tetap tak terbaca atau negatif dikosongkan: isian kosong dinilai 50 sebagai bukti terbatas.
+  const bersih = { ...ide };
+  for (const m of tolak) if (ANGKA.some((a) => a.kunci === m.isian)) delete bersih[m.isian as keyof Ide];
+  // D2d: modal kosong/tak terbaca dan rencana SDM kosong dinilai 50 (bukti terbatas), jadi ikut ditandai.
+  const d2dTerbatas = [
+    ...(bacaAngka(bersih.modal_disetor, "miliar") === null ? ["modal_disetor"] : []),
+    ...(bacaSdm(bersih) === null ? ["rencana_sdm"] : []),
+  ];
+  const terbatas = Array.from(new Set([...tolak.map((m) => m.isian), ...agen.terbatas, ...(perlu ? [] : pertanyaan.map((q) => q.isian)), ...d2dTerbatas])).filter((k) => k !== "umum");
   const hasil: CatatanPemeriksaanIsian = { putaran, masalah, pertanyaan, ditandaiTerbatas: perlu ? [] : terbatas, ...(catatan.length ? { catatan } : {}) };
   if (perlu) {
     catatLog({
@@ -300,9 +308,6 @@ export async function periksaIsian(
     });
     return { status: "perlu_klarifikasi", catatan: hasil, ide };
   }
-  // Angka yang tetap tak terbaca atau negatif dikosongkan: isian kosong dinilai 50 sebagai bukti terbatas.
-  const bersih = { ...ide };
-  for (const m of tolak) if (ANGKA.some((a) => a.kunci === m.isian)) delete bersih[m.isian as keyof Ide];
   return { status: "lanjut", catatan: hasil, ide: bersih };
 }
 

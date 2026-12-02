@@ -46,7 +46,7 @@ export const BENTUK_HUKUM = ["PT", "Koperasi"] as const;
 export const LAYANAN = ["Daring", "Luring", "Keduanya"] as const;
 /** Tiga syarat SDM POJK 40/2024 yang dinilai pada D2d. */
 export const SYARAT_SDM = [
-  "Direksi sekurang-kurangnya 2 orang berpengalaman",
+  "Direksi paling sedikit 2 orang",
   "Tenaga ahli TI berpengalaman sekurang-kurangnya 3 tahun",
   "Fungsi audit internal",
 ] as const;
@@ -81,7 +81,10 @@ export const BLOK_BMC = [
 
 /** Lima blok inti BMC yang menjadi dasar D2a. */
 export const BLOK_INTI = ["segmen_pelanggan", "proposisi_nilai", "saluran", "arus_pendapatan", "struktur_biaya"] as const;
-/** Ambang modal disetor (miliar rupiah) POJK 40/2024 Pasal 7; sama dengan MODAL_MINIMUM_MILIAR di dinamis.ts. */
+/**
+ * Ambang modal disetor bawaan (miliar rupiah) POJK 40/2024 Pasal 7, dipakai untuk ide baru dan teks rubrik.
+ * Ambang per entitas menurut rezim saat pendaftaran (Rp2,5 miliar POJK 77/2016) ada di AMBANG_REZIM, dinamis.ts.
+ */
 export const AMBANG_MODAL_MILIAR = 25;
 
 /** Skala dan aturan rubrik: satu sumber kebenaran, dikirim kata demi kata sama ke K1, K2, dan K3. */

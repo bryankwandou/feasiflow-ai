@@ -6,6 +6,7 @@ import { mulai, tuntas, gagal, tandaiDitolak } from "@/lib/tiga-agen/simpan";
 import { denganLog } from "@/lib/tiga-agen/log";
 import { VERSI } from "@/lib/tiga-agen/prompt";
 import { bacaIde, jawabanKlarifikasi, periksaIsian } from "@/lib/tiga-agen/pemeriksa-isian";
+import { bacaRezimModal } from "@/lib/tiga-agen/dinamis";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -28,6 +29,8 @@ export async function POST(request: Request) {
   const p = body.params || {};
   // Isian tersembunyi untuk evaluasi; tidak masuk ide sehingga tidak pernah dikirim ke model.
   const saring = Array.isArray(p.saring) ? p.saring.map(String) : undefined;
+  // Rezim syarat modal saat pendaftaran entitas (rezim_modal atau tanggal_daftar), tersembunyi dari model; tanpa nilai = Rp25 miliar.
+  const rezimModal = bacaRezimModal(p as Record<string, unknown>);
   let ide = bacaIde(p);
   for (const k of ["produk", "segmen", "wilayah", "saluran", "pendapatan", "deskripsi"] as const) ide[k] = ide[k] || "";
   const sessionId = String(body.sessionId || `sf_${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80) || `sf_${Date.now()}`;
@@ -75,7 +78,7 @@ export async function POST(request: Request) {
       try { controller.enqueue(enc.encode(": denyut\n\n")); } catch { /* abaikan */ }
     }, 10000);
     try {
-      const hasil = await denganLog(sessionId, VERSI, () => jalankan(ide, sessionId, kirim, { saring }));
+      const hasil = await denganLog(sessionId, VERSI, () => jalankan(ide, sessionId, kirim, { saring, rezimModal }));
       if (gerbang.catatan) hasil.periksa_isian = gerbang.catatan;
       await tuntas(sessionId, hasil);
       // Catatan penyaringan disimpan di basis data, tetapi tidak dikirim ke peramban.

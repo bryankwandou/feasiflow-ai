@@ -5,7 +5,7 @@
 
 import { modelUntuk, panggilGemini, type Pakai } from "./gemini";
 import { bungkusIde, saringKritik, type Kritik } from "./agentik";
-import { hitungDinamis } from "./dinamis";
+import { hitungDinamis, type RezimModal } from "./dinamis";
 import { hitungSkor } from "./kelas";
 import { barisTanggal, PERAN_K1, VERSI_PROMPT } from "./prompt";
 import { RUBRIK, type Ide, type Indikator, type SkorIndikator } from "./tipe";
@@ -30,7 +30,7 @@ export interface HasilPembanding {
   detik: number;
 }
 
-export async function jalankanPembanding(ide: Ide): Promise<HasilPembanding> {
+export async function jalankanPembanding(ide: Ide, opsi: { rezimModal?: RezimModal } = {}): Promise<HasilPembanding> {
   const t0 = Date.now();
   const pakai: Record<string, Pakai> = {};
   const ideTeks = bungkusIde(ide);
@@ -59,7 +59,7 @@ export async function jalankanPembanding(ide: Ide): Promise<HasilPembanding> {
   const h = hitungSkor(skor);
   // Skor tampilan 1-100 dengan modul yang sama dengan K3; skor 0/50/100 dan kelas tidak berubah.
   let dinamis: ReturnType<typeof hitungDinamis> | undefined;
-  try { dinamis = hitungDinamis({ ide, skor }); } catch (e) { console.error("skor dinamis K1:", String(e).slice(0, 200)); }
+  try { dinamis = hitungDinamis({ ide, skor, rezimModal: opsi.rezimModal }); } catch (e) { console.error("skor dinamis K1:", String(e).slice(0, 200)); }
   return {
     ide,
     dinamis,

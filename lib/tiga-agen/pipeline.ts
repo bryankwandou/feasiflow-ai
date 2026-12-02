@@ -5,7 +5,7 @@
 import { BATAS_BULAN, DEKLARASI, Konteks, umurBulan } from "./alat";
 import { modelUntuk, panggilGemini, type Isi, type Pakai } from "./gemini";
 import { hitungSkor } from "./kelas";
-import { hitungDinamis } from "./dinamis";
+import { hitungDinamis, type RezimModal } from "./dinamis";
 import { KALIMAT_SISTEM_INJEKSI } from "./injeksi";
 import { buatRekomendasiAksi, sumberDariGudang } from "./rekomendasi";
 import { angkaPerButir, angkaTanpaBukti, bungkus, bungkusIde, Perekam, saringKritik } from "./agentik";
@@ -52,7 +52,7 @@ function ambilJson(t: string): Record<string, unknown> {
   }
 }
 
-export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim, opsi: { saring?: string[] } = {}): Promise<HasilAnalisis> {
+export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim, opsi: { saring?: string[]; rezimModal?: RezimModal } = {}): Promise<HasilAnalisis> {
   const t0 = Date.now();
   const pakai: Record<string, Pakai> = {};
   const k = new Konteks(ide, pakai);
@@ -274,7 +274,7 @@ export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim, opsi: 
   let skor = {} as Record<Indikator, SkorIndikator>;
   let kritikMentah: unknown;
   /** Nilai yang ditetapkan kode, dihitung sebelum A3 dan dikirim sebagai <nilai_tetap>; tidak memicu penolakan. */
-  const tetap = () => nilaiTetap(ide, k.statistik, k.gudang, risiko);
+  const tetap = () => nilaiTetap(ide, k.statistik, k.gudang, risiko, opsi.rezimModal);
   const tugasA3 = (tambahan?: string) =>
     tanggal + "\nNilai ide di bawah.\n<nilai_tetap>\n" + JSON.stringify(tetap()) + "\n</nilai_tetap>\n" + ideTeks + "\n" + bungkus("riset_a1", riset.slice(0, tambahan ? 5000 : 6000)) +
     (tambahan ? "\n" + bungkus("riset_tambahan", tambahan.slice(0, 2500)) : "") +
@@ -388,7 +388,7 @@ export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim, opsi: 
       ([a, g]) => g.tingkat === 1 && g.jalur !== "berkas" && a !== k.statistik?.sumber && !(g.terbit && umurBulan(g.terbit) > BATAS_BULAN),
     ).length;
     const x = hitungDinamis({
-      ide, skor, statistik: k.statistik, gudang: k.gudang, nTingkat1,
+      ide, skor, statistik: k.statistik, gudang: k.gudang, nTingkat1, rezimModal: opsi.rezimModal,
       unsur: { D3b: { n: rr.D3b.unsur.length, teks: ide.rencana_gagal_bayar || teksRencana("D3b").teks }, D3c: { n: rr.D3c.unsur.length, teks: ide.rencana_data || teksRencana("D3c").teks } },
     });
     dinamis = { indikator: x.indikator, S: x.S, S_diskret: x.S_diskret, berinformasi: x.berinformasi };

@@ -41,8 +41,8 @@ export function d2c(lv: Tingkat, R?: number, bepBulan?: number) {
 }
 
 /** D2d (POJK 40/2024): modal disetor (miliar Rp, syarat 25) + direksi >=2 berpengalaman + tenaga ahli TI 3 th + audit internal. */
-export function d2d(modalMiliar: number, direksi: boolean, ahliTI: boolean, audit: boolean) {
-  const q = Math.min(1, modalMiliar / 25) + +direksi + +ahliTI + +audit;
+export function d2d(modalMiliar: number, direksi: boolean, ahliTI: boolean, audit: boolean, ambangMiliar = 25) {
+  const q = Math.min(1, modalMiliar / ambangMiliar) + +direksi + +ahliTI + +audit;
   return q >= 4 ? 100 : q <= 0 ? 1 : r1(35 + (30 * q) / 4);
 }
 

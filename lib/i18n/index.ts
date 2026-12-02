@@ -143,6 +143,7 @@ export const KUNCI_OPSI: Record<string, Kunci> = {
   Luring: "opsi.Luring",
   Keduanya: "opsi.Keduanya",
   "Belum ditentukan": "opsi.belum",
+  "Direksi paling sedikit 2 orang": "opsi.sdm1",
   "Direksi sekurang-kurangnya 2 orang berpengalaman": "opsi.sdm1",
   "Tenaga ahli TI berpengalaman sekurang-kurangnya 3 tahun": "opsi.sdm2",
   "Fungsi audit internal": "opsi.sdm3",

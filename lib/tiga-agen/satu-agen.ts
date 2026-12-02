@@ -7,7 +7,7 @@
 
 import { DEKLARASI, Konteks } from "./alat";
 import { modelUntuk, panggilGemini, type Isi, type Pakai } from "./gemini";
-import { hitungDinamis } from "./dinamis";
+import { hitungDinamis, type RezimModal } from "./dinamis";
 import { hitungSkor } from "./kelas";
 import { angkaPerButir, bungkusIde, Perekam, saringKritik } from "./agentik";
 import { bacaBmc, terapkanAturanKode } from "./aturan-kode";
@@ -32,7 +32,7 @@ export function bacaSkor(d: Record<string, unknown>) {
   return { skor, tidak_sah };
 }
 
-export async function jalankanSatuAgen(ide: Ide, opsi: { saring?: string[] } = {}) {
+export async function jalankanSatuAgen(ide: Ide, opsi: { saring?: string[]; rezimModal?: RezimModal } = {}) {
   const t0 = Date.now();
   const pakai: Record<string, Pakai> = {};
   const k = new Konteks(ide, pakai);
@@ -84,13 +84,13 @@ export async function jalankanSatuAgen(ide: Ide, opsi: { saring?: string[] } = {
   const sumberSah = RUBRIK.filter((i) => /^https?:\/\//.test(skor[i].sumber) && k.gudang.has(skor[i].sumber.replace(/[.,;]+$/, ""))).length;
   const h = hitungSkor(skor);
   // K2k: aturan kode bersama diterapkan pada skor K2 yang sama.
-  const k2k = terapkanAturanKode({ ide, skor, statistik: k.statistik, gudang: k.gudang, risiko, asal });
+  const k2k = terapkanAturanKode({ ide, skor, statistik: k.statistik, gudang: k.gudang, risiko, asal, rezimModal: opsi.rezimModal });
   const hk = hitungSkor(k2k.skor);
   for (const ind of k2k.diubah) catatLog({ agen: "Kode", jenis: "penetapan_kode", alat: ind, masukan: "K2k: agen " + skor[ind].skor, keluaran: `${ind} = ${k2k.skor[ind].skor}: ${k2k.skor[ind].bukti}` });
   const kritik = saringKritik(d.kritik, k.teksBerwenang() + " " + ideTeks + " " + JSON.stringify({ bmc, risiko }));
   // Skor tampilan 1-100 dengan modul yang sama dengan K3; skor 0/50/100 dan kelas tidak berubah.
   let dinamis: ReturnType<typeof hitungDinamis> | undefined;
-  try { dinamis = hitungDinamis({ ide, skor, statistik: k.statistik, gudang: k.gudang }); } catch (e) { console.error("skor dinamis K2:", String(e).slice(0, 200)); }
+  try { dinamis = hitungDinamis({ ide, skor, statistik: k.statistik, gudang: k.gudang, rezimModal: opsi.rezimModal }); } catch (e) { console.error("skor dinamis K2:", String(e).slice(0, 200)); }
   return {
     dinamis, bep_bulan: dinamis?.bep_bulan ?? null,
     konfigurasi: "K2 satu agen dengan alat",

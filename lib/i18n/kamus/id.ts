@@ -143,7 +143,7 @@ const id = {
   "opsi.Luring": "Luring",
   "opsi.Keduanya": "Keduanya",
   "opsi.belum": "Belum ditentukan",
-  "opsi.sdm1": "Direksi sekurang-kurangnya 2 orang berpengalaman",
+  "opsi.sdm1": "Direksi paling sedikit 2 orang",
   "opsi.sdm2": "Tenaga ahli TI berpengalaman sekurang-kurangnya 3 tahun",
   "opsi.sdm3": "Fungsi audit internal",
   "k.produk": "Produk pendanaan",

@@ -3,7 +3,7 @@
 
 import { BATAS_BULAN, umurBulan, type Konteks } from "./alat";
 import { LUAR_LPBBTI, LUAR_PRODUK, PRODUK_PENDANAAN } from "./aturan";
-import { proyeksi, skorD2d } from "./dinamis";
+import { proyeksi, skorD2d, type RezimModal } from "./dinamis";
 import { wilayahDikenal } from "./kamus";
 import { BLOK_INTI, type Ide, type Indikator, type SkorIndikator } from "./tipe";
 
@@ -134,10 +134,10 @@ export function skorD1aIde(ide: Ide, s: Statistik | null | undefined): SkorIndik
 }
 
 /** Nilai yang ditetapkan kode sebelum agen penilai bekerja; dikirim sebagai <nilai_tetap> dan tidak dinilai ulang. */
-export function nilaiTetap(ide: Ide, statistik: Statistik | null | undefined, gudang: Gudang | undefined, risiko: Risiko): Partial<Record<Indikator, SkorIndikator>> {
+export function nilaiTetap(ide: Ide, statistik: Statistik | null | undefined, gudang: Gudang | undefined, risiko: Risiko, rezimModal?: RezimModal): Partial<Record<Indikator, SkorIndikator>> {
   const o: Partial<Record<Indikator, SkorIndikator>> = {};
   o.D1a = skorD1aIde(ide, statistik);
-  const d2d = skorD2d(ide);
+  const d2d = skorD2d(ide, rezimModal);
   o.D2d = { skor: d2d.skor, bukti: d2d.bukti, sumber: d2d.sumber };
   o.D3a = skorD3a(ide, gudang)!;
   Object.assign(o, skorRisikoIndikator(ide, risiko));
@@ -205,13 +205,14 @@ export interface MasukanAturan {
   gudang?: Gudang;
   risiko: Risiko;
   asal?: Partial<Record<string, AsalBlok>>;
+  rezimModal?: RezimModal;
 }
 
 /** Terapkan seluruh aturan kode pada skor agen; mengembalikan salinan beserta daftar indikator yang diubah. */
 export function terapkanAturanKode(m: MasukanAturan): { skor: Record<Indikator, SkorIndikator>; diubah: Indikator[] } {
   const awal = m.skor;
   const skor = { ...m.skor };
-  Object.assign(skor, nilaiTetap(m.ide, m.statistik, m.gudang, m.risiko));
+  Object.assign(skor, nilaiTetap(m.ide, m.statistik, m.gudang, m.risiko, m.rezimModal));
   skor.D1b = koreksiD1b(skor.D1b, m.statistik, m.gudang);
   skor.D1c = koreksiD1c(skor.D1c, m.gudang);
   skor.D2c = koreksiD2c(skor.D2c, m.ide);

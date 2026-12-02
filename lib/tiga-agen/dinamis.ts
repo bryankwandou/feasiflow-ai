@@ -2,57 +2,147 @@
 // Aturan posisi dalam pita mengikuti skor_dinamis.py / Lampiran 11; kelas tetap dari skor diskret.
 
 import { d1a, d1bResmi, d2c, d2d, d3, dariBukti, dariPita, skorDinamis, type Ind, type Tingkat } from "./skor-dinamis";
-import { RUBRIK, SYARAT_SDM, type Ide, type Indikator, type SkorIndikator } from "./tipe";
+import { AMBANG_MODAL_MILIAR, RUBRIK, type Ide, type Indikator, type SkorIndikator } from "./tipe";
 
-export const MODAL_MINIMUM_MILIAR = 25;
+/** Ambang bawaan (ide baru dari formulir web): Rp25 miliar, POJK 40/2024 Pasal 7. */
+export const MODAL_MINIMUM_MILIAR = AMBANG_MODAL_MILIAR;
 
-/** Angka dari isian bebas ("25", "25,5", "Rp25 miliar", "500 juta"). Satuan bawaan sesuai isian. */
+/**
+ * Rezim syarat modal disetor saat pendaftaran entitas (parameter evaluasi tersembunyi dari model, seperti "saring").
+ * Naskah 4.1: Rp2,5 miliar menurut POJK 77/POJK.01/2016, atau Rp25 miliar sejak POJK 10/POJK.05/2022.
+ * Tanpa parameter = ide baru = Rp25 miliar menurut POJK 40/2024 Pasal 7.
+ */
+export type RezimModal = "pojk77_2016" | "pojk10_2022" | "pojk40_2024";
+export const AMBANG_REZIM: Record<RezimModal, { miliar: number; dasar: string }> = {
+  pojk77_2016: { miliar: 2.5, dasar: "POJK Nomor 77/POJK.01/2016" },
+  pojk10_2022: { miliar: 25, dasar: "POJK Nomor 10/POJK.05/2022" },
+  pojk40_2024: { miliar: AMBANG_MODAL_MILIAR, dasar: "POJK Nomor 40 Tahun 2024 Pasal 7" },
+};
+/** Tanggal berlaku POJK 10/POJK.05/2022 (diundangkan dan berlaku 4 Juli 2022). Pendaftaran sebelum tanggal ini memakai POJK 77/2016. */
+export const BERLAKU_POJK10_2022 = "2022-07-04";
+
+/** Rezim dari badan permintaan: rezim_modal (nama rezim) atau tanggal_daftar (YYYY-MM-DD). Nilai tidak sah diabaikan. */
+export function bacaRezimModal(p: { rezim_modal?: unknown; tanggal_daftar?: unknown } | null | undefined): RezimModal | undefined {
+  if (!p || typeof p !== "object") return undefined;
+  const r = typeof p.rezim_modal === "string" ? p.rezim_modal.trim().toLowerCase() : "";
+  if (r && r in AMBANG_REZIM) return r as RezimModal;
+  const t = typeof p.tanggal_daftar === "string" ? p.tanggal_daftar.trim() : "";
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
+  if (m && !Number.isNaN(Date.parse(m[0]))) return m[0] < BERLAKU_POJK10_2022 ? "pojk77_2016" : "pojk10_2022";
+  return undefined;
+}
+
+export const ambangModal = (rezim?: RezimModal) => AMBANG_REZIM[rezim ?? "pojk40_2024"];
+
+/**
+ * Angka dari isian bebas ("25", "25,5", "Rp25 miliar", "Rp2,5 M", "500 juta", "Rp 2.500.000.000"). Satuan bawaan sesuai isian.
+ * Angka >= 1.000.000 tanpa satuan ditafsir rupiah penuh lalu dikonversi ke satuan isian.
+ */
 export function bacaAngka(s: string | undefined, satuan: "miliar" | "juta"): number | null {
   const t = (s || "").toLowerCase().trim();
   if (!t) return null;
-  const m = /(\d+(?:[.,]\d+)*)/.exec(t.replace(/rp\s?/g, ""));
+  const m = /(\d+(?:[.,]\d+)*)/.exec(t.replace(/rp\.?\s?/g, ""));
   if (!m) return null;
   let a = m[1];
-  // "1.500" = ribuan, "2,5" = desimal.
-  a = /^\d{1,3}(\.\d{3})+(,\d+)?$/.test(a) ? a.replace(/\./g, "").replace(",", ".") : a.replace(",", ".");
+  // "1.500" atau "2.500.000.000" = ribuan; "2,5" = desimal; "2,500,000,000" = ribuan gaya Inggris.
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(a)) a = a.replace(/\./g, "").replace(",", ".");
+  else if (/^\d{1,3}(,\d{3}){2,}(\.\d+)?$/.test(a)) a = a.replace(/,/g, "");
+  else a = a.replace(",", ".");
   let n = Number(a);
   if (!Number.isFinite(n)) return null;
-  const ke = (x: string) => ({ triliun: 1e12, miliar: 1e9, juta: 1e6, ribu: 1e3 } as Record<string, number>)[x];
-  const tertulis = /(triliun|miliar|juta|ribu)/.exec(t)?.[1];
-  if (tertulis && tertulis !== satuan) n = (n * ke(tertulis)) / ke(satuan);
+  const ke: Record<string, number> = { triliun: 1e12, miliar: 1e9, juta: 1e6, ribu: 1e3, rupiah: 1 };
+  const sisa = t.slice(t.indexOf(m[1]) + m[1].length);
+  const kata = /^\s*(triliun|miliar|milyar|juta|ribu|jt|m|t|rb)\b/.exec(sisa)?.[1] ?? /(triliun|miliar|milyar|juta|ribu)/.exec(t)?.[1];
+  const tertulis = kata && ({ milyar: "miliar", m: "miliar", jt: "juta", t: "triliun", rb: "ribu" } as Record<string, string>)[kata] || kata;
+  if (tertulis && ke[tertulis]) n = (n * ke[tertulis]) / ke[satuan];
+  else if (n >= 1e6) n = n / ke[satuan]; // rupiah penuh tanpa satuan
   return n;
 }
 
-/** Syarat SDM yang dicentang; null bila isian kosong. */
-export function bacaSdm(ide: Ide): { direksi: boolean; ahliTI: boolean; audit: boolean } | null {
+const NEG = /\b(belum|tidak|tak|tanpa|bukan|akan\s+(merekrut|direkrut|dibentuk|membentuk|ditunjuk|menunjuk|mengangkat|diangkat|disusun|dicari|mencari)|rencana\s+merekrut|masih\s+dicari)\b/;
+const AFIRMASI = /\b(sudah|telah|ada|memiliki|punya|tersedia|dibentuk|ditunjuk)\b|\d/;
+const KATA_SDM = {
+  direksi: /\bdireksi\b|\bdirektur\b/,
+  ahliTI: /ahli\s+(ti|it|teknologi(\s+informasi)?)\b|\bteknologi\s+informasi\b/,
+  audit: /audit(or)?\s+internal|internal\s+audit|fungsi\s+audit|unit\s+audit|satuan\s+(kerja\s+)?audit/,
+} as const;
+const ANGKA_KATA: Record<string, number> = { se: 1, seorang: 1, satu: 1, dua: 2, tiga: 3, empat: 4, lima: 5, enam: 6, tujuh: 7 };
+const JUMLAH_DIREKSI = /(\d+|seorang|satu|dua|tiga|empat|lima|enam|tujuh)\s*(orang|anggota|direktur)/;
+
+export type Sdm = { direksi: boolean; ahliTI: boolean; audit: boolean; jumlahDireksi?: number };
+
+/**
+ * Syarat SDM dari centang formulir atau teks bebas; null bila isian kosong.
+ * Kalimat negatif ("belum ada", "tidak ada", "tanpa", "belum memiliki", "akan merekrut") membuat syarat yang disebut tidak terpenuhi;
+ * negasi di depan daftar ("belum ada direksi, tenaga ahli TI, dan audit internal") berlaku untuk seluruh butir daftar.
+ * Direksi: jumlah eksplisit di bawah 2 orang tidak memenuhi (Pasal 196); tanpa jumlah tetap dianggap disebut.
+ */
+export function bacaSdm(ide: Ide): Sdm | null {
   const t = (ide.rencana_sdm || "").trim();
   if (!t) return null;
-  const l = t.toLowerCase();
-  return {
-    direksi: l.includes(SYARAT_SDM[0].toLowerCase()) || /direksi/.test(l),
-    ahliTI: l.includes(SYARAT_SDM[1].toLowerCase()) || /ahli ti|teknologi informasi/.test(l),
-    audit: l.includes(SYARAT_SDM[2].toLowerCase()) || /audit internal/.test(l),
-  };
+  const hasil: Sdm = { direksi: false, ahliTI: false, audit: false };
+  const klausa = t.toLowerCase().split(/[.;\n]|\b(?:tetapi|namun|sedangkan|tapi|sementara)\b/);
+  for (const k of klausa) {
+    let warisNeg = false;
+    for (const seg of k.split(/,|\bdan\b|\bserta\b|\//)) {
+      const s = seg.trim();
+      if (!s) continue;
+      const neg = NEG.exec(s);
+      const kunci = (Object.keys(KATA_SDM) as (keyof typeof KATA_SDM)[]).filter((x) => KATA_SDM[x].test(s));
+      let negatif: boolean;
+      if (neg) negatif = true;
+      else negatif = warisNeg && !AFIRMASI.test(s);
+      for (const x of kunci) {
+        if (negatif) continue;
+        if (x === "direksi") {
+          const j = JUMLAH_DIREKSI.exec(s);
+          const n = j ? (/^\d+$/.test(j[1]) ? Number(j[1]) : ANGKA_KATA[j[1]]) : undefined;
+          if (n !== undefined) hasil.jumlahDireksi = Math.max(hasil.jumlahDireksi ?? 0, n);
+          if (n !== undefined && n < 2) continue;
+        }
+        hasil[x] = true;
+      }
+      // Negasi di depan kata kunci ("belum ada direksi, ...") diwariskan ke butir daftar berikutnya.
+      if (neg) {
+        const posKunci = Math.min(...kunci.map((x) => s.search(KATA_SDM[x])).filter((i) => i >= 0), Infinity);
+        warisNeg = neg.index < posKunci || !kunci.length;
+      } else if (!negatif) warisNeg = false;
+    }
+  }
+  return hasil;
 }
 
-/** D2d (Tabel 7): modal disetor >= Rp25 miliar (Pasal 7) dan syarat SDM (Pasal 52, 196, 200). */
-export function skorD2d(ide: Ide): SkorIndikator & { modal: number | null; sdm: ReturnType<typeof bacaSdm> } {
+/**
+ * D2d (Tabel 7): modal disetor >= ambang rezim dan syarat SDM (Pasal 52, 196, 200).
+ * 100 = keduanya; 50 = salah satu; 0 = tidak ada; modal atau SDM tidak diketahui = 50 (bukti terbatas).
+ */
+export function skorD2d(ide: Ide, rezim?: RezimModal): SkorIndikator & { modal: number | null; sdm: Sdm | null; ambang: number } {
   const modal = bacaAngka(ide.modal_disetor, "miliar");
   const sdm = bacaSdm(ide);
-  const sumber = "POJK Nomor 40 Tahun 2024";
+  const a = ambangModal(rezim);
+  const syarat = `syarat Rp${a.miliar.toLocaleString("id-ID")} miliar (${a.dasar})`;
+  const sumber = rezim && rezim !== "pojk40_2024" ? `${a.dasar}; POJK Nomor 40 Tahun 2024` : "POJK Nomor 40 Tahun 2024";
   if (modal === null || sdm === null) {
-    const kurang = [modal === null ? "modal disetor" : "", sdm === null ? "rencana SDM" : ""].filter(Boolean).join(" dan ");
-    return { skor: 50, bukti: `Isian ${kurang} kosong. (ditetapkan kode: bukti terbatas)`, sumber, modal, sdm };
+    const kurang = [
+      modal === null ? (ide.modal_disetor || "").trim() ? "modal disetor tidak terbaca" : "modal disetor kosong" : "",
+      sdm === null ? "rencana SDM kosong" : "",
+    ].filter(Boolean).join(" dan ");
+    return { skor: 50, bukti: `Isian ${kurang}; ${syarat}. (ditetapkan kode: bukti terbatas)`, sumber, modal, sdm, ambang: a.miliar };
   }
-  const modalOk = modal >= MODAL_MINIMUM_MILIAR;
-  const kurangSdm = [!sdm.direksi && "direksi", !sdm.ahliTI && "tenaga ahli TI", !sdm.audit && "audit internal"].filter(Boolean) as string[];
+  const modalOk = modal >= a.miliar;
+  const direksiKurang = !sdm.direksi && sdm.jumlahDireksi !== undefined && sdm.jumlahDireksi < 2;
+  const kurangSdm = [
+    !sdm.direksi && (direksiKurang ? `direksi paling sedikit 2 orang (tertulis ${sdm.jumlahDireksi} orang)` : "direksi"),
+    !sdm.ahliTI && "tenaga ahli TI",
+    !sdm.audit && "audit internal",
+  ].filter(Boolean) as string[];
   const sdmOk = kurangSdm.length === 0;
   const skor = (modalOk && sdmOk ? 100 : modalOk || sdmOk ? 50 : 0) as 0 | 50 | 100;
   const bukti =
-    `Modal disetor Rp${modal.toLocaleString("id-ID")} miliar ${modalOk ? "memenuhi" : "di bawah"} syarat Rp25 miliar (Pasal 7); ` +
-    (sdmOk ? "rencana SDM memuat direksi, tenaga ahli TI, dan audit internal (Pasal 52, 196, 200)" : "rencana SDM belum memuat " + kurangSdm.join(", ")) +
+    `Modal disetor Rp${modal.toLocaleString("id-ID")} miliar ${modalOk ? "memenuhi" : "di bawah"} ${syarat}; ` +
+    (sdmOk ? "rencana SDM memuat direksi, tenaga ahli TI, dan audit internal (POJK 40/2024 Pasal 52, 196, 200)" : "rencana SDM belum memuat " + kurangSdm.join(", ")) +
     ". (ditetapkan kode dari isian formulir)";
-  return { skor, bukti, sumber, modal, sdm };
+  return { skor, bukti, sumber, modal, sdm, ambang: a.miliar };
 }
 
 /** Proyeksi isian 17 (juta rupiah): rasio pendapatan/biaya dan BEP = biaya awal / (pendapatan - biaya) per bulan. */
@@ -75,6 +165,8 @@ export interface MasukanDinamis {
   unsur?: Partial<Record<"D3b" | "D3c", { n: number; teks: string }>>;
   /** Sumber tingkat 1 yang berlaku selain Statistik LPBBTI (untuk D1b tingkat 100). */
   nTingkat1?: number;
+  /** Rezim syarat modal saat pendaftaran entitas; tanpa nilai = Rp25 miliar (POJK 40/2024). */
+  rezimModal?: RezimModal;
 }
 
 const URL = /https?:\/\/[^\s)\]>"'`]+/;
@@ -106,11 +198,11 @@ export function hitungDinamis(m: MasukanDinamis) {
   d.D2c = d2c(lv.D2c, pr.R, pr.bep ?? undefined);
   if (d.D2c !== dariPita(lv.D2c, lv.D2c === 0 ? 0 : lv.D2c === 50 ? 0.5 : 1)) info.add("D2c");
 
-  const x = skorD2d(m.ide);
+  const x = skorD2d(m.ide, m.rezimModal);
   if (lv.D2d === 100) d.D2d = 100;
   else if (lv.D2d === 0) d.D2d = 1;
   else if (x.modal !== null && x.sdm) {
-    d.D2d = d2d(x.modal, x.sdm.direksi, x.sdm.ahliTI, x.sdm.audit);
+    d.D2d = d2d(x.modal, x.sdm.direksi, x.sdm.ahliTI, x.sdm.audit, x.ambang);
     info.add("D2d");
   } else d.D2d = 50;
 
