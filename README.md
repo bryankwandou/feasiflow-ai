@@ -820,7 +820,7 @@ Setiap fungsi antarmuka diuji berdasarkan masukan dan keluarannya.
 
 ### 3. Uji ketepatan (penelitian)
 
-Ketepatan klasifikasi diuji pada 20 entitas berlabel status izin OJK, yaitu penyelenggara berizin dan penyelenggara yang izinnya dicabut atau dikembalikan.
+Ketepatan klasifikasi diuji pada 16 entitas berlabel status izin OJK, yaitu 8 penyelenggara berizin dan 8 penyelenggara yang izinnya dicabut atau dikembalikan.
 
 - Konfigurasi: K1, K2, dan K3, masing-masing dijalankan berulang. Versi model dan suhu dicatat.
 - Ukuran: tabel kebingungan, akurasi, presisi, *recall*, dan *macro F1-score*.
@@ -829,7 +829,7 @@ Ketepatan klasifikasi diuji pada 20 entitas berlabel status izin OJK, yaitu peny
 - Validitas isi rubrik: I-CVI oleh dua pakar praktisi.
 - Kemudahan penggunaan: *System Usability Scale* (SUS). Skor ini hanya mengukur kemudahan, bukan kebenaran hasil.
 
-Empat entitas yang dipakai pada uji pendahuluan diperlakukan sebagai data pengembangan dan tidak termasuk 20 entitas uji. Rubrik dikunci sebelum 20 entitas dijalankan.
+Empat entitas yang dipakai pada uji pendahuluan diperlakukan sebagai data pengembangan dan tidak termasuk 16 entitas uji. Rubrik dikunci sebelum 16 entitas dijalankan.
 
 ### 4. Bukti yang dapat diperiksa
 
