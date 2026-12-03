@@ -288,7 +288,7 @@ export function saringInjeksi(t: string): { teks: string; dibuang: Disaring[] } 
 /** Isian yang boleh diisi dari dokumen. Angka proyeksi tidak diisi agar satuan tidak dikarang. */
 export const ISIAN_DOKUMEN = [
   "produk", "segmen", "wilayah", "saluran", "pendapatan", "biaya", "rencana_gagal_bayar", "rencana_data",
-  "deskripsi", "tempat", "calon_pelanggan", "jenis", "tahap", "bentuk_hukum",
+  "deskripsi", "tempat", "calon_pelanggan", "jenis", "tahap", "bentuk_hukum", "rencana_sdm", "modal_disetor",
 ] as const satisfies readonly (keyof Ide)[];
 type IsianDokumen = (typeof ISIAN_DOKUMEN)[number];
 
@@ -309,9 +309,13 @@ export const PERAN_PEMETA =
   "rencana_gagal_bayar dan rencana_data: tulis SEMUA tindakan yang tertulis, dipisah titik koma, dan tandai (rencana) bila dokumen menyebutnya rencana. " +
   "rencana_data hanya untuk perlindungan data PRIBADI pengguna (enkripsi, persetujuan, hak akses, kerahasiaan, UU PDP); data cuaca, data harga, atau pencatatan transaksi bukan rencana_data. " +
   "saluran: cara layanan sampai ke penerima dana (mis. lewat koperasi, agen, aplikasi) sesuai dokumen. " +
+  "calon_pelanggan: pengguna atau mitra PERTAMA yang dituju dokumen (mis. satu koperasi untuk pilot, lalu lima), bukan pengulangan segmen; kosongkan bila dokumen tidak menyebutnya. " +
+  "rencana_sdm: susunan tim, direksi, atau tenaga ahli yang tertulis beserta perannya, termasuk kekurangan tim yang diakui dokumen. " +
+  "modal_disetor: hanya bila dokumen menulis jumlah modal disetor atau dana pendirian dalam rupiah. " +
+  "Kalimat penyangkalan (mis. tanpa X, tidak memakai X) ditulis apa adanya, jangan dibuang kata penyangkalnya. " +
   "Pilihan tetap: jenis = Produktif|Konsumtif, tahap = Ide|Prototipe|MVP, bentuk_hukum = PT|Koperasi. Isi tahap hanya bila dokumen memakai kata itu atau padanannya yang tegas; " +
   "kata lain seperti pilot dikosongkan. Wilayah = provinsi/kota tempat layanan dijalankan menurut dokumen, bukan lokasi foto atau angka nasional. " +
-  "deskripsi berupa ringkasan 1-3 kalimat bahasa Indonesia. Balas HANYA JSON: {\"isian\": {kunci: {\"nilai\": teks, \"kutipan\": teks}}}. " +
+  "deskripsi berupa ringkasan 1-3 kalimat bahasa Indonesia yang juga menyebut teknologi atau infrastruktur yang tertulis bila ada, dengan kata dokumen persis (jangan menambah istilah teknologi yang tidak tertulis). Balas HANYA JSON: {\"isian\": {kunci: {\"nilai\": teks, \"kutipan\": teks}}}. " +
   "Kunci yang sah: " + ISIAN_DOKUMEN.join(", ") + ".";
 
 export type Panggil = typeof panggilGemini;

@@ -7,6 +7,7 @@
 //  5. rencana aksi mengutip berkas statistik untuk klaim yang tidak ada di berkas itu;
 //  6. agen menghabiskan giliran membaca YouTube dan aplikasi data.ojk.go.id yang pasti gagal.
 //  7. laman ASP.NET (ojk.go.id/*.aspx) kehilangan seluruh isi karena <form> dibuang; 8. tabel BPS dimuat lewat RSC.
+//  9. dek menulis "dana klaim tidak diputar di DeFi": aturan D3a membaca kata DeFi tanpa penyangkal -> D3a 0; 10. tim di slide tidak terpetakan.
 import assert from "node:assert/strict";
 import { extractMainText, tabelBps, teksDokumen } from "../lib/agents-ts/search";
 import { kutipanAda, nilaiBerdasar, petakanKeIde, type Panggil } from "../lib/tiga-agen/ambil-dokumen";
@@ -14,6 +15,8 @@ import { alasanTakBermakna } from "../lib/tiga-agen/pemeriksa-isian";
 import { namaTanpaDirektori } from "../lib/tiga-agen/pipeline";
 import { kataDidukung } from "../lib/tiga-agen/rekomendasi";
 import { takTerbaca } from "../lib/tiga-agen/alat";
+import { cariLuarLpbbti } from "../lib/tiga-agen/aturan";
+import { skorD3a } from "../lib/tiga-agen/aturan-kode";
 
 let n = 0;
 const kasus: [string, () => void | Promise<void>][] = [];
@@ -121,6 +124,25 @@ uji("tabelBps: tabel dinamis BPS dari muatan RSC ditulis ulang sebagai baris wil
   assert.ok(!t.includes("NUSA TENGGARA TIMUR | Kecil"), "sel kosong ikut ditulis");
   assert.equal(tabelBps("<p>tanpa tabel</p>"), "");
   assert.ok(extractMainText(html).startsWith("Tabel BPS:"));
+});
+
+uji("cariLuarLpbbti: penyangkalan DeFi/token tidak menggugurkan D3a, pemakaian token tetap gugur", () => {
+  for (const t of ["Tanpa biaya deposit dan dana klaim tidak diputar di DeFi", "Kami sengaja membuang hasil DeFi dari deck lama", "bukan token, pinjaman dalam rupiah"]) assert.equal(cariLuarLpbbti(t), null, t);
+  for (const t of ["Pemodal menerima token NUSA sebagai imbal hasil", "Pinjaman disalurkan lewat smart contract", "pendanaan tanpa rupiah"]) assert.ok(cariLuarLpbbti(t), t);
+  const ide = { produk: "Pinjaman dan asuransi panen", segmen: "petani koperasi", wilayah: "Jawa Tengah", saluran: "koperasi", deskripsi: "x",
+    pendapatan: "bunga 6%; Tanpa biaya deposit dan dana klaim tidak diputar di DeFi" };
+  assert.equal(skorD3a(ide)?.skor, 100);
+  assert.equal(skorD3a({ ...ide, pendapatan: "bunga 6% dibayar dengan token" })?.skor, 0);
+});
+
+uji("pemetaan: tim di slide menjadi rencana_sdm; calon_pelanggan pilot diterima", async () => {
+  const dok = [SUMBER, "Tim", "Evander Franklin Empat tahun di DeFi", "Vincentius Bryan Kwandou Engineering",
+    "Belum ada orang asuransi atau pertanian di tim.", "Q1-Q2 Pilot satu koperasi padi"].join("\n");
+  const r = await petakanKeIde(dok, { panggil: mock({
+    rencana_sdm: { nilai: "Evander Franklin (empat tahun di DeFi); Vincentius Bryan Kwandou (Engineering); belum ada orang asuransi atau pertanian di tim", kutipan: "Belum ada orang asuransi atau pertanian di tim" },
+    calon_pelanggan: { nilai: "Pilot satu koperasi padi", kutipan: "Pilot satu koperasi padi" } }) });
+  assert.ok(r.ide.rencana_sdm?.includes("Engineering"), JSON.stringify(r));
+  assert.equal(r.ide.calon_pelanggan, "Pilot satu koperasi padi");
 });
 
 (async () => {

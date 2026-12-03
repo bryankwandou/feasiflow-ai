@@ -3,7 +3,7 @@
 // (3) tanya balik, API mengembalikan "perlu_klarifikasi" paling banyak BATAS_PUTARAN kali.
 // Dipasang sama di ketiga route (run, satu-agen, pembanding) agar perbandingan K1/K2/K3 adil.
 
-import { LUAR_LPBBTI, LUAR_PRODUK } from "./aturan";
+import { cariLuarLpbbti, LUAR_PRODUK } from "./aturan";
 import { bacaAngka, bacaSdm } from "./dinamis";
 import { kataDikenal, wilayahDikenal } from "./kamus";
 import { catatLog } from "./log";
@@ -188,8 +188,8 @@ export function periksaKode(ide: Partial<Ide>): HasilPeriksa {
   if (b === 0) tambah("biaya_bulanan", "biaya per bulan nol tidak wajar untuk penyelenggara LPBBTI", "peringatan");
 
   // Kegiatan di luar LPBBTI tidak ditolak di sini: dinilai aturan gugur D3a yang sama dengan pipeline.
-  const semua = KUNCI_IDE.map((k) => nilai(ide, k)).join(" ");
-  if (LUAR_LPBBTI.test(semua) || LUAR_PRODUK.test(nilai(ide, "produk"))) {
+  const semua = KUNCI_IDE.map((k) => nilai(ide, k)).join(" . ");
+  if (cariLuarLpbbti(semua) || LUAR_PRODUK.test(nilai(ide, "produk"))) {
     tambah("produk", "ide menyebut kegiatan di luar LPBBTI; akan dinilai aturan gugur D3a", "peringatan");
   }
 

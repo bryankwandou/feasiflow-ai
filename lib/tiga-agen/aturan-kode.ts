@@ -2,7 +2,7 @@
 // agar selisih K2k dengan K3 hanya mengukur pembagian agen beserta pemeriksaannya.
 
 import { BATAS_BULAN, umurBulan, type Konteks } from "./alat";
-import { LUAR_LPBBTI, LUAR_PRODUK, PRODUK_PENDANAAN } from "./aturan";
+import { cariLuarLpbbti, LUAR_PRODUK, PRODUK_PENDANAAN } from "./aturan";
 import { proyeksi, skorD2d, type RezimModal } from "./dinamis";
 import { wilayahDikenal } from "./kamus";
 import { BLOK_INTI, type Ide, type Indikator, type SkorIndikator } from "./tipe";
@@ -106,7 +106,7 @@ export function skorD1a(s: Statistik | null | undefined): SkorIndikator | null {
 
 /** D3a: kegiatan yang diizinkan POJK Nomor 40 Tahun 2024 (pendanaan bersama dalam rupiah). */
 export function skorD3a(ide: Ide, gudang?: Gudang): SkorIndikator | null {
-  const luar = LUAR_LPBBTI.exec(Object.values(ide).join(" ")) || LUAR_PRODUK.exec(ide.produk || "");
+  const luar = cariLuarLpbbti(Object.values(ide).join(" . ")) || LUAR_PRODUK.exec(ide.produk || "");
   const pojk = gudang ? Array.from(gudang.keys()).find((a) => /pojk[-_ ]?40|POJK-40/i.test(a)) : undefined;
   const sumber = pojk || "POJK Nomor 40 Tahun 2024";
   if (luar) return { skor: 0, bukti: `Ide memakai "${luar[0]}", kegiatan yang berada di luar LPBBTI dan diatur ketentuan lain. (ditetapkan kode)`, sumber };
