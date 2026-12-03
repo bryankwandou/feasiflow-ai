@@ -8,7 +8,8 @@
 //  6. agen menghabiskan giliran membaca YouTube dan aplikasi data.ojk.go.id yang pasti gagal.
 import assert from "node:assert/strict";
 import { teksDokumen } from "../lib/agents-ts/search";
-import { nilaiBerdasar, petakanKeIde, type Panggil } from "../lib/tiga-agen/ambil-dokumen";
+import { kutipanAda, nilaiBerdasar, petakanKeIde, type Panggil } from "../lib/tiga-agen/ambil-dokumen";
+import { alasanTakBermakna } from "../lib/tiga-agen/pemeriksa-isian";
 import { namaTanpaDirektori } from "../lib/tiga-agen/pipeline";
 import { kataDidukung } from "../lib/tiga-agen/rekomendasi";
 import { takTerbaca } from "../lib/tiga-agen/alat";
@@ -59,6 +60,15 @@ uji("pemetaan: rencana_data berisi data cuaca/transaksi ditolak (bukan perlindun
   assert.equal(a.ide.rencana_data, undefined);
   const b = await petakanKeIde(dok, { panggil: mock({ rencana_data: { nilai: "Data pribadi petani dienkripsi; dibuka dengan persetujuan anggota", kutipan: "Data pribadi petani dienkripsi dan hanya dibuka" } }) });
   assert.ok(b.ide.rencana_data);
+});
+uji("alasanTakBermakna: singkatan BMKG/UMKM/LPBBTI tidak menggugurkan deskripsi, ketikan KJHKJH tetap ditolak", () => {
+  assert.equal(alasanTakBermakna("deskripsi", "Pinjaman modal tanam bagi petani dengan klaim otomatis dari data curah hujan BMKG untuk UMKM sesuai LPBBTI"), "");
+  assert.notEqual(alasanTakBermakna("produk", "Pinjaman KJHKJH"), "");
+});
+uji("kutipanAda: sisipan satu kata sambung masih sah, kutipan karangan tetap ditolak", () => {
+  const s2 = "petani membayar enam persen pemodal menerima lima persen platform satu persen dari bunga tahunan";
+  assert.ok(kutipanAda("petani membayar enam persen pemodal menerima lima persen dan platform satu persen", s2));
+  assert.ok(!kutipanAda("investor menerima bagi hasil sepuluh persen setiap bulan dari platform", s2));
 });
 uji("nilaiBerdasar: ambang 70 persen kata bermakna", () => {
   const s = "asuransi wajib per pinjaman cadangan 20 dana pool rencana";

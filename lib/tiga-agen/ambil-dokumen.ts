@@ -321,7 +321,15 @@ const rata = (s: string) => s.toLowerCase().normalize("NFKC").replace(/[^\p{L}\p
 /** Kutipan dianggap ada bila versi rata-nya merupakan substring teks sumber yang sudah dirata. */
 export function kutipanAda(kutipan: string, sumberRata: string): boolean {
   const k = rata(kutipan);
-  return k.split(" ").length >= 2 && sumberRata.includes(k);
+  const kata = k.split(" ").filter(Boolean);
+  if (kata.length < 2) return false;
+  if (sumberRata.includes(k)) return true;
+  // Toleransi kecil: model sering menyisipkan kata sambung atau menggabung dua baris slide ("..., dan platform 1%").
+  // Kutipan tetap sah bila kutipan 5 kata atau lebih dan paling sedikit 75% pasangan kata berurutannya ada di dokumen
+  // (satu kata sisipan merusak dua pasangan).
+  if (kata.length < 5) return false;
+  const pasangan = kata.slice(1).map((w, i) => kata[i] + " " + w);
+  return pasangan.filter((p) => sumberRata.includes(p)).length / pasangan.length >= 0.75;
 }
 
 /** Kata penanda tiap pilihan (dicocokkan pada kutipan yang sudah dirata). */

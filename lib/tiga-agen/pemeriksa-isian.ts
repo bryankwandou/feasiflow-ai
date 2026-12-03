@@ -85,6 +85,8 @@ export function alasanSampah(teks: string): string {
   return "";
 }
 
+const SINGKATAN = new Set(["BMKG", "UMKM", "LPBBTI", "POJK", "AFPI", "AFSI", "BUMDES", "BUMDESA", "BPJS", "NPWP", "SLIK", "PPATK", "QRIS", "IKNB", "LKMS", "BPRS", "PSAK", "PNBP", "KYC", "B2B", "B2C", "P2P"]);
+
 /** Isian teks yang wajib memuat sedikitnya satu kata dikenal (kamus kecil + KBBI dasar). */
 const PERLU_KATA: (keyof Ide)[] = ["produk", "segmen", "saluran", "pendapatan", "biaya", "deskripsi", "rencana_gagal_bayar", "rencana_data", "calon_pelanggan", "tempat"];
 
@@ -94,6 +96,9 @@ export function alasanTakBermakna(k: keyof Ide, v: string): string {
   for (const w of token) {
     if (/[a-z]/i.test(w) && /\d/.test(w) && (w.match(/[a-z]+|\d+/gi) || []).length >= 4) return "berisi campuran huruf dan angka acak";
     const huruf = w.replace(/[^a-z]/gi, "");
+    // Singkatan resmi (BMKG, UMKM, LPBBTI) memang tanpa huruf hidup; tanpa pengecualian ini satu singkatan
+    // menggugurkan seluruh deskripsi. Ketikan acak berhuruf besar yang lebih panjang (KJHKJH) tetap tertangkap.
+    if (SINGKATAN.has(w.toUpperCase()) || (/^[A-Z]{2,4}$/.test(w))) continue;
     if (huruf.length >= 4) {
       const vokal = (huruf.match(/[aiueo]/gi) || []).length / huruf.length;
       if (vokal < 0.2) return "huruf hidupnya terlalu sedikit untuk kata yang bermakna";
