@@ -9,7 +9,8 @@
     "type-check": "tsc --noEmit",
     "test:pemeriksa": "npx tsx tests/pemeriksa-isian.test.ts",
     "test:agentik": "npx tsx tests/agentik.test.ts",
-    "test:d2d": "npx tsx tests/d2d.test.ts"
+    "test:d2d": "npx tsx tests/d2d.test.ts",
+    "test:pembacaan": "npx tsx tests/pembacaan.test.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",

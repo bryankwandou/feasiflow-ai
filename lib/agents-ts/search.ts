@@ -74,7 +74,12 @@ function decodeEntities(s: string): string {
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&#x27;|&#39;/g, "'")
-    .replace(/&nbsp;/g, " ");
+    .replace(/&nbsp;/g, " ")
+    .replace(/&middot;/g, "·")
+    .replace(/&rarr;/g, "→")
+    .replace(/&ndash;|&mdash;/g, "-")
+    .replace(/&#(\d{1,6});/g, (_, d: string) => { const n = Number(d); return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : " "; })
+    .replace(/&#x([0-9a-f]{1,6});/gi, (_, x: string) => { const n = parseInt(x, 16); return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : " "; });
 }
 
 function stripTags(html: string): string {
@@ -104,7 +109,16 @@ function extractMain(html: string): string {
     h.match(/<article[\s\S]*?<\/article>/i) || h.match(/<main[\s\S]*?<\/main>/i);
   if (prefer && stripTags(prefer[0]).length > 400) h = prefer[0];
 
-  // Kumpulkan blok paragraf dan sel tabel — tabel penting bagi data statistik.
+  // Satu baris tabel menjadi satu blok "sel | sel | sel". Sebelumnya tiap sel dinilai sendiri, sehingga
+  // sel pendek (angka statistik, mis. "18.800,4") terbuang oleh batas 25 karakter.
+  h = h.replace(/<tr[^>]*>([\s\S]*?)<\/tr>/gi, (_m: string, isi: string) => {
+    const sel: string[] = [];
+    const reSel = /<(td|th)[^>]*>([\s\S]*?)<\/\1>/gi;
+    let x: RegExpExecArray | null;
+    while ((x = reSel.exec(isi)) !== null) { const t = stripTags(x[2]); if (t) sel.push(t); }
+    return sel.length ? `<p>${sel.join(" | ")}</p>` : " ";
+  });
+  // Kumpulkan blok paragraf, baris tabel, dan judul.
   const blocks: string[] = [];
   const re = /<(p|li|td|th|h[1-4])[^>]*>([\s\S]*?)<\/\1>/gi;
   let m: RegExpExecArray | null;
@@ -114,6 +128,41 @@ function extractMain(html: string): string {
   }
   const joined = blocks.join("\n");
   return joined.length > 200 ? joined : stripTags(h);
+}
+
+/**
+ * Teks utuh dokumen untuk pemetaan formulir (ambil dokumen). SEMUA teks terlihat dipertahankan, termasuk angka
+ * dan label pendek di <div>/<span> (khas slide pitch deck) dan catatan pembicara (<aside class="notes">).
+ * Berbeda dari extractMain yang memilih paragraf panjang untuk bukti riset: di sini tidak ada batas panjang blok,
+ * karena isian seperti "Cadangan 20% dana pool" atau "1. Asuransi" justru pendek.
+ * Tiap <section> diberi penanda [Slide n] bila halaman memuat 3 section atau lebih.
+ */
+export function teksDokumen(html: string): string {
+  let h = html
+    .replace(/<head\b[\s\S]*?<\/head>/i, " ")
+    .replace(/<(script|style|noscript|template|svg|button|select|nav)\b[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ");
+  h = h
+    .replace(/<aside\b([^>]*)>/gi, (_m: string, a: string) => (/notes|catatan|speaker/i.test(a) ? "\n<p>Catatan pembicara: " : "\n<p>"))
+    .replace(/<\/aside>/gi, "</p>\n");
+  const jumlahSlide = (h.match(/<section\b/gi) || []).length;
+  if (jumlahSlide >= 3) {
+    let n = 0;
+    h = h.replace(/<section\b[^>]*>/gi, () => `\n[Slide ${++n}]\n`);
+  }
+  h = h
+    .replace(/<\/(td|th)>/gi, " | ")
+    .replace(/<(br|hr)\b[^>]*>/gi, "\n")
+    .replace(/<\/?(p|div|li|ul|ol|h[1-6]|tr|table|section|article|main|header|footer|figure|figcaption|blockquote|dt|dd|dl)\b[^>]*>/gi, "\n")
+    .replace(/<[^>]*>/g, " ");
+  return decodeEntities(h)
+    .split("\n")
+    .map((b) => b.replace(/[ \t ]+/g, " ").replace(/(\s*\|\s*)+$/, "").trim())
+    // Kredit foto berlisensi terbuka bukan isi ide.
+    .filter((b) => b && !/^(foto|photo)\s*:/i.test(b) && !/Wikimedia Commons/i.test(b))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 /** Ekstraksi teks utama dari HTML yang sudah dirender (dipakai jalur Playwright). */

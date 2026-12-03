@@ -194,8 +194,12 @@ export function batasD2a(x: SkorIndikator, asal: Partial<Record<string, AsalBlok
   if (!asal) return x;
   const tidakDisebut = BLOK_INTI.filter((b) => asal[b] !== "ide");
   const maks = tidakDisebut.length >= 3 ? 0 : tidakDisebut.length >= 1 ? 50 : 100;
-  if (x.skor <= maks) return x;
-  return { skor: maks as 0 | 50 | 100, bukti: `${tidakDisebut.length} blok inti tidak disebut ide (${tidakDisebut.join(", ")}). (ditetapkan kode dari asal blok)`, sumber: x.sumber || "A2" };
+  // Skor di bawah batas berarti agen menemukan pertentangan: alasannya dipertahankan.
+  if (x.skor < maks || (x.skor === maks && !tidakDisebut.length)) return x;
+  // Skor sama dengan atau di atas batas: penjelasan ditulis kode, agar jumlah dan nama blok selalu benar
+  // (pernah terjadi: model menulis "tiga blok inti kosong" sambil menyebut blok yang bukan blok inti).
+  const nama = tidakDisebut.map((b) => b.replace(/_/g, " "));
+  return { skor: maks as 0 | 50 | 100, bukti: `${tidakDisebut.length} dari 5 blok inti tidak disebut ide (${nama.join(", ")}). (ditetapkan kode dari asal blok)`, sumber: x.sumber || "A2" };
 }
 
 export interface MasukanAturan {

@@ -119,6 +119,19 @@ export function angkaDalam(teks: string): string[] {
   return Array.from(hasil);
 }
 
+const KATA_UMUM = new Set([
+  "dengan", "untuk", "dalam", "yang", "dapat", "akan", "agar", "secara", "sebagai", "kepada", "terhadap", "karena", "melalui",
+  "tersebut", "adalah", "sudah", "telah", "masih", "lebih", "serta", "bahwa", "sesuai", "berlaku", "menurut", "sebesar", "tahun",
+]);
+/** Paling sedikit separuh kata bermakna (5 huruf atau lebih, bukan kata umum) pada kalimat dasar ada di korpus sumber. */
+export function kataDidukung(kalimat: string, korpus: string): boolean {
+  const rata = (s: string) => s.toLowerCase().normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, " ");
+  const ada = new Set(rata(korpus).split(" "));
+  const kata = rata(kalimat).split(" ").filter((w) => w.length >= 5 && !KATA_UMUM.has(w));
+  if (kata.length < 3) return true;
+  return kata.filter((w) => ada.has(w)).length / kata.length >= 0.5;
+}
+
 function normalAksi(t: string): string {
   return t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
@@ -187,6 +200,13 @@ export function validasiSitasi(
     const tanpaDukungan = angkaDalam(teksAksi + " " + alasan).filter((a) => !angkaSumber.has(a) && !angkaKorpus.has(a));
     if (tanpaDukungan.length) {
       dibuang.push({ aksi: teksAksi, alasan: "angka tanpa dukungan sumber: " + tanpaDukungan.join(", ") });
+      continue;
+    }
+    // Dukungan isi: kalimat dasar (alasan) harus memakai kata-kata yang ada di sumber yang dikutip atau di isian ide.
+    // Contoh yang dibuang: "skema penahanan risiko berlapis" dengan sitasi berkas Statistik LPBBTI yang hanya memuat angka wilayah.
+    const korpusDukung = sah.map((c) => peta.get(c.id.toUpperCase())!.teks).join(" ") + " " + korpusTambahan;
+    if (!kataDidukung(alasan, korpusDukung)) {
+      dibuang.push({ aksi: teksAksi, alasan: "kalimat dasar tidak didukung isi sumber yang dikutip" });
       continue;
     }
     const kunciGanda = normalAksi(teksAksi);

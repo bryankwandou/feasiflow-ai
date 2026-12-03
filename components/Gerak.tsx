@@ -87,11 +87,15 @@ export function JudulKata({
   utama,
   urutan = "redup-dulu",
   className = "",
+  isiPengguna = false,
 }: {
   redup: string;
   utama: string;
   urutan?: "redup-dulu" | "utama-dulu";
   className?: string;
+  /** Benar bila judul memuat teks milik pengguna (nama produk, segmen). Teks itu tidak boleh diterjemahkan
+   *  kata per kata oleh penerjemah halaman; hanya kata sambung pertama bagian redup ("untuk") yang diterjemahkan. */
+  isiPengguna?: boolean;
 }) {
   // Judul diterjemahkan per bagian lewat kamus, supaya bagian abu-abu dan bagian utama tetap terpisah.
   // Tanpa ini, penerjemah halaman memasukkan seluruh judul ke span pertama (abu-abu).
@@ -113,6 +117,21 @@ export function JudulKata({
         {n < semua.length - 1 ? " " : ""}
       </Fragment>
     ));
+  if (isiPengguna && !sendiri) {
+    const [sambung, ...sisa] = redup.split(" ");
+    const kunci = (teks: string, abu: boolean) => <span data-tanpa-terjemah="">{kata(teks, abu)}</span>;
+    const bagianRedup = (
+      <>
+        <span className="kata nada-abu" style={{ ["--i" as string]: i++ }}>{sambung}</span>
+        {sisa.length ? <> {kunci(sisa.join(" "), true)}</> : null}
+      </>
+    );
+    return urutan === "utama-dulu" ? (
+      <h1 className={className}>{kunci(utama, false)} {bagianRedup}</h1>
+    ) : (
+      <h1 className={className}>{bagianRedup}<br />{kunci(utama, false)}</h1>
+    );
+  }
   if (urutan === "utama-dulu") {
     return (
       <h1 key={sendiri ? kode : undefined} className={className} {...atribut}>

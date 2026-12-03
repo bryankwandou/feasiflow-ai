@@ -47,6 +47,12 @@ export function alamatPribadi(alamat: string): boolean {
 }
 const ILMIAH = ["doi.org", "worldbank.org", "jbs.cam.ac.uk", "imf.org", "adb.org", "oecd.org"];
 const REPOSITORI = ["researchgate.net", "academia.edu", "scribd.com", "slideshare.net"];
+/** Host yang isinya tidak dapat diambil sebagai teks (video, media sosial, aplikasi data interaktif OJK). */
+const HOST_TAK_TERBACA = /(^|\.)(youtube\.com|youtu\.be|instagram\.com|facebook\.com|fb\.watch|tiktok\.com|x\.com|twitter\.com|threads\.net)$|^data\.ojk\.go\.id$/;
+export function takTerbaca(alamat: string): boolean {
+  try { return HOST_TAK_TERBACA.test(new URL(alamat).hostname.toLowerCase()); } catch { return false; }
+}
+
 export function tingkatSumber(alamat: string): Tingkat4 {
   // Dicocokkan dengan nama host (sama persis atau subdomain), agar evil.com/bps.go.id tidak terbaca tingkat 1.
   if (REPOSITORI.some((d) => cocokDomain(alamat, d))) return 4;
@@ -223,7 +229,7 @@ export class Konteks {
   belumDibaca(maks = 8): string[] {
     const a: string[] = [];
     this.judul.forEach((_, alamat) => {
-      if (!this.gudang.has(alamat) && !this.gagalBaca.has(alamat)) a.push(alamat);
+      if (!this.gudang.has(alamat) && !this.gagalBaca.has(alamat) && !takTerbaca(alamat)) a.push(alamat);
     });
     return a.sort((x, y) => tingkatSumber(x) - tingkatSumber(y)).slice(0, maks);
   }
@@ -386,6 +392,9 @@ export class Konteks {
   async bacaSatu(alamat: string) {
     alamat = alamat.trim().replace(/[`'",;]+$/, "");
     if (this.gagalBaca.has(alamat)) return { alamat, galat: "laman ini sudah gagal dibaca; pilih alamat lain" };
+    // Video, media sosial, dan aplikasi web interaktif tidak punya teks yang bisa diambil: ditolak tanpa mengambil
+    // dan tanpa memakan jatah baca, agar agen tidak menghabiskan giliran pada laman yang pasti gagal.
+    if (takTerbaca(alamat)) { this.gagalBaca.add(alamat); return { alamat, galat: "laman video, media sosial, atau aplikasi interaktif tidak dapat dibaca; pilih alamat lain" }; }
     if (this.gudang.has(alamat)) {
       const g = this.gudang.get(alamat)!;
       if (g.jalur === "berkas") {

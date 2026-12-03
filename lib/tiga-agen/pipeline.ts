@@ -32,7 +32,7 @@ export { PERAN_A1, PERAN_A2, PERAN_A3 } from "./prompt";
 
 /** Kategori alasan penolakan, agar penolakan dapat dilaporkan per kategori. */
 export function kategoriPenolakan(c: string): string {
-  const m = /^(D\d[abc])/.exec(c);
+  const m = /^(D\d[abc])\b/.exec(c);
   if (m) return m[1];
   if (/angka/i.test(c)) return "angka";
   if (/alamat|sumber/i.test(c)) return "sumber";
@@ -40,6 +40,21 @@ export function kategoriPenolakan(c: string): string {
   if (/BMC|blok/i.test(c)) return "BMC";
   if (/risiko|penanganan/i.test(c)) return "risiko";
   return "lain";
+}
+
+const BUKAN_NAMA = new Set(["FAKTA", "PENILAIAN", "LPBBTI", "POJK", "OJK", "BPS", "SELESAI", "SUMBER", "UMKM", "PINDAR", "AFPI", "AFSI", "BUKAN", "JUMLAH", "TIDAK"]);
+/**
+ * Nama penyelenggara pada butir yang mengklaim tercatat/terdaftar/berizin di Direktori, tetapi tidak ada di teks Direktori.
+ * Yang diperiksa: kata HURUF BESAR 4+ huruf, dan kata berhuruf kapital tepat sebelum "tercatat/terdaftar/berizin".
+ */
+export function namaTanpaDirektori(butir: string, teksDirektori: string): string[] {
+  if (!/(tercatat|terdaftar|berizin|direktori)/i.test(butir) || /tidak (tercatat|terdaftar|berizin)/i.test(butir)) return [];
+  const dir = teksDirektori.toLowerCase();
+  const calon = new Set<string>();
+  for (const m of butir.matchAll(/\b[A-Z][A-Z0-9]{3,}\b/g)) if (!BUKAN_NAMA.has(m[0])) calon.add(m[0]);
+  for (const m of butir.matchAll(/\b([A-Z][\w.-]{2,})\s+(?:tercatat|terdaftar|berizin)/g)) if (!BUKAN_NAMA.has(m[1].toUpperCase())) calon.add(m[1]);
+  const lepas = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return Array.from(calon).filter((n) => !new RegExp("(^|[^a-z0-9])" + lepas(n.toLowerCase()) + "([^a-z0-9]|$)").test(dir));
 }
 
 function ambilJson(t: string): Record<string, unknown> {
@@ -165,16 +180,23 @@ export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim, opsi: 
   let riset = "";
   let angka = { diperiksa: [] as string[], hilang: [] as string[] };
   let pakaiAlat = true;
+  const catatanA1 = new Set<string>();
   for (let coba = 0; coba < 3; coba++) {
     // Perbaikan yang tidak butuh bacaan baru cukup satu panggilan tanpa alat.
     if (coba > 0) rekam.perbaikan++;
     riset = pakaiAlat
-      ? await agen_("A1", PERAN_A1, tugas1, ["cari_web", "cari_jurnal", "baca_laman", "cek_direktori_ojk", "cek_statistik_ojk"], 5, coba > 0)
+      ? await agen_("A1", PERAN_A1, tugas1, ["cari_web", "cari_jurnal", "baca_laman", "cek_direktori_ojk", "cek_statistik_ojk"], coba > 0 ? 3 : 5, coba > 0)
       : rekam.giliranModel("A1", (await panggilGemini("A1", pakai, { sistem: PERAN_A1_SUNTING, isi: [{ role: "user", parts: [{ text: tugas1 }] }] })).teks, [], true);
     // Angka per butir dicocokkan dengan laman tingkat 1-2 yang disebut butir itu; angka isian hanya sah dengan awalan "menurut isian pemohon".
     angka = angkaPerButir(riset, teksLaman, k.teksBerwenang(), JSON.stringify(ide));
     const g: string[] = [];
-    if (k.lamanTerbaca < 3) g.push(`laman terbaca baru ${k.lamanTerbaca}, sekurang-kurangnya 3`);
+    // Kekurangan laman yang tidak bisa diperbaiki lagi (tidak ada tautan tersisa dan jatah cari habis) tidak memicu
+    // putaran ulang: putaran itu pasti gagal lagi dan hanya membakar token. Kekurangannya tetap dicatat.
+    if (k.lamanTerbaca < 3) {
+      const buntu = coba > 0 && !k.belumDibaca(1).length && k.hitung.cari >= k.batasCari;
+      if (buntu) catatanA1.add(`laman terbaca ${k.lamanTerbaca}, di bawah 3; tautan dan jatah pencarian habis`);
+      else g.push(`laman terbaca baru ${k.lamanTerbaca}, sekurang-kurangnya 3`);
+    }
     if (!k.hitung.ojk) g.push("Direktori LPBBTI belum diperiksa");
     if (!k.statistik) g.push("Statistik LPBBTI OJK untuk provinsi wilayah sasaran belum diperiksa; panggil cek_statistik_ojk dengan nama provinsi");
     const alamat = riset.match(/https?:\/\/[^\s)\]>"'`]+/g) || [];
@@ -193,14 +215,45 @@ export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim, opsi: 
     }
     if (usang.size) g.push("angka dari laman yang terbit lebih dari 24 bulan lalu: " + Array.from(usang).slice(0, 3).join(", ") + "; hapus angkanya atau ganti dengan data Statistik LPBBTI OJK");
     if (periksa("A1", coba + 1, g) || coba === 2) break;
+    // Hemat token: laman yang kurang ditutup KODE dengan membaca tautan hasil pencarian yang belum dibaca,
+    // bukan dengan memutar ulang lingkar agen (tiap langkah lingkar mengirim ulang seluruh percakapan).
+    if (k.lamanTerbaca < 3) {
+      const calon = k.belumDibaca(6).slice(0, Math.max(2, 3 - k.lamanTerbaca + 1));
+      if (calon.length) {
+        k.agenAktif = "a1";
+        const h = await k.baca_laman({ daftar_alamat: calon });
+        catat("A1 (kode)", "baca_laman", { daftar_alamat: calon }, { laman_terbaca_sejauh_ini: k.lamanTerbaca });
+        void h;
+      }
+      // Bila satu-satunya kekurangan adalah jumlah laman dan kini sudah terpenuhi, temuan tidak perlu ditulis ulang model.
+      if (g.every((x) => x.startsWith("laman terbaca")) && k.lamanTerbaca >= 3) { periksa("A1", coba + 2, []); break; }
+    }
+    // Agen hanya diberi alat lagi bila ada yang memang butuh pencarian; perbaikan teks cukup satu panggilan tanpa alat.
+    pakaiAlat = !k.hitung.ojk || !k.statistik || (k.lamanTerbaca < 3 && k.belumDibaca(1).length === 0 && k.hitung.cari < k.batasCari);
     tugas1 =
       "Keluaranmu ditolak pemeriksaan: " + g.join("; ") + ". Perbaiki hanya bagian itu: baca laman tambahan bila laman kurang, " +
       "hapus atau ganti angka yang tidak ada pada bukti, dan pakai hanya alamat laman yang sudah kamu baca. Lalu tulis ulang " +
       "temuan bernomor lengkap.\n" + tanggal + "\n" + ideTeks + "\nALAMAT YANG SUDAH DIBACA:\n" +
       k.daftarBukti().map((b) => b.alamat).join("\n") + "\nTAUTAN HASIL PENCARIAN YANG BELUM DIBACA (baca dari sini lebih dulu):\n" +
-      k.belumDibaca().join("\n") + "\nTEMUAN SEBELUMNYA:\n" + bungkus("riset_a1", riset.slice(0, 3500));
-    pakaiAlat = k.lamanTerbaca < 3 || !k.hitung.ojk || !k.statistik || !alamat.length;
-    if (k.lamanTerbaca < 3) k.batasCari += 2;
+      k.belumDibaca().join("\n") + "\nTEMUAN SEBELUMNYA:\n" + bungkus("riset_a1", riset.slice(0, 3500)) +
+      (pakaiAlat ? "" : "\nKUTIPAN LAMAN YANG SUDAH DIBACA (pakai ini, tanpa alat):\n" + k.daftarBukti().filter((b) => b.tingkat && b.tingkat <= 3).slice(0, 6)
+        .map((b) => bungkus("laman", b.alamat + "\n" + (k.gudang.get(b.alamat)?.teks || "").slice(0, 900))).join("\n"));
+    if (pakaiAlat && k.lamanTerbaca < 3) k.batasCari += 1;
+  }
+  if (catatanA1.size) catat("A1 (kode)", "catatan_pemeriksa", {}, Array.from(catatanA1));
+  // Nama penyelenggara yang disebut "tercatat/terdaftar/berizin" harus benar-benar ada di Direktori LPBBTI yang dibaca.
+  // Contoh nyata: temuan "CROWDE tercatat dalam direktori ... Maret 2026" padahal edisi itu hanya memuat Crowdo.
+  {
+    const teksDir = Array.from(k.gudang.values()).filter((v) => v.jalur === "berkas" && /direktori/i.test(v.judul || "")).map((v) => v.teks).join("\n");
+    if (teksDir) {
+      const dibuang: string[] = [];
+      riset = riset.split(/\n+/).filter((b) => {
+        const nama = namaTanpaDirektori(b, teksDir);
+        if (nama.length) dibuang.push(nama.join(", "));
+        return !nama.length;
+      }).join("\n");
+      if (dibuang.length) catat("A1 (kode)", "buang_nama_tanpa_direktori", {}, dibuang);
+    }
   }
   // Data Statistik LPBBTI OJK ditulis kode sebagai temuan pertama, persis seperti pada berkas sumbernya.
   if (k.statistik) {
@@ -355,6 +408,7 @@ export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim, opsi: 
   const skorSebelumUlang = Object.fromEntries(RUBRIK.map((i) => [i, skor[i].skor])) as Record<Indikator, number>;
   const kurang = ((k.statistik ? ["D1b", "D1c"] : ["D1a", "D1b", "D1c"]) as Indikator[]).filter((i) => skor[i].skor < 100);
   if (kurang.length && jatahRiset > 0) {
+    const ukuranGudangSebelum = k.gudang.size;
     jatahRiset--;
     k.hitung.minta_riset++;
     k.batasCari += 2;
@@ -369,11 +423,17 @@ export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim, opsi: 
       3,
       true,
     );
-    const sebelum = skor;
-    tugas3 = tugasA3(tambahan);
-    await nilai("A3 ulang");
-    // Penilaian ulang tidak boleh menurunkan indikator yang sudah berbukti.
-    for (const ind of RUBRIK) if (sebelum[ind].skor > skor[ind].skor) skor[ind] = sebelum[ind];
+    // Hemat token: penilaian ulang hanya bila riset tambahan benar-benar menyimpan laman baru. Tanpa bukti baru,
+    // A3 ulang menghasilkan skor yang sama (terlihat pada laporan: rencana dan keputusan A3 ulang identik).
+    if (k.gudang.size > ukuranGudangSebelum) {
+      const sebelum = skor;
+      tugas3 = tugasA3(tambahan);
+      await nilai("A3 ulang");
+      // Penilaian ulang tidak boleh menurunkan indikator yang sudah berbukti.
+      for (const ind of RUBRIK) if (sebelum[ind].skor > skor[ind].skor) skor[ind] = sebelum[ind];
+    } else {
+      catat("A3 (kode)", "lewati_penilaian_ulang", {}, "riset tambahan tidak menyimpan laman baru; skor tetap");
+    }
   }
   kirim({ event: "agent_done", agent: "a3", progress: 95, elapsed_seconds: (Date.now() - tA) / 1000 });
 

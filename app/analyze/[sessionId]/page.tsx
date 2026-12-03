@@ -496,6 +496,7 @@ export default function ResultPage() {
             utama={ide ? ide.produk : "Tiga agen"}
             redup={ide ? "untuk " + (ide.segmen || "segmen sasaran") : "sedang menilai ide Anda."}
             urutan="utama-dulu"
+            isiPengguna={!!ide}
             className="judul-gelap mt-2 max-w-3xl text-[30px] leading-[1.08] md:text-[44px] md:leading-[1.05] font-medium tracking-[-0.035em] break-words"
           />
           {meta && <p className="mt-4 text-sm text-white/60">{meta}</p>}
