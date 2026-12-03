@@ -109,6 +109,8 @@ export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim, opsi: 
       if (nama === "lihat_bukti") return k.lihat_bukti(args);
       if (nama === "minta_riset") {
         if (jatahRiset <= 0) return { galat: "jatah permintaan riset habis" };
+        // Riset tambahan (A1+) butuh 30-90 detik; dekat tenggat permintaan ditolak agar analisis tidak terpotong maxDuration.
+        if (k.sisaWaktu() < 110_000) return { galat: "waktu analisis tidak cukup untuk riset tambahan; nilai dari bukti yang ada" };
         jatahRiset--;
         k.hitung.minta_riset++;
         const alasan = String(args.pertanyaan ?? Object.values(args)[0] ?? "").slice(0, 200);
@@ -182,6 +184,8 @@ export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim, opsi: 
   let pakaiAlat = true;
   const catatanA1 = new Set<string>();
   for (let coba = 0; coba < 3; coba++) {
+    // A2 dan A3 butuh sekitar 60-90 detik; perbaikan A1 berikutnya dilewati bila sisa waktu tidak cukup (keluaran terakhir dipakai).
+    if (coba > 0 && k.sisaWaktu() < 130_000) { catatanA1.add("perbaikan A1 dihentikan karena waktu analisis; keluaran terakhir dipakai"); break; }
     // Perbaikan yang tidak butuh bacaan baru cukup satu panggilan tanpa alat.
     if (coba > 0) rekam.perbaikan++;
     riset = pakaiAlat
@@ -407,7 +411,9 @@ export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim, opsi: 
   // riset terarah, lalu dinilai ulang. Skor hanya naik bila bukti barunya benar-benar tersimpan.
   const skorSebelumUlang = Object.fromEntries(RUBRIK.map((i) => [i, skor[i].skor])) as Record<Indikator, number>;
   const kurang = ((k.statistik ? ["D1b", "D1c"] : ["D1a", "D1b", "D1c"]) as Indikator[]).filter((i) => skor[i].skor < 100);
-  if (kurang.length && jatahRiset > 0) {
+  if (kurang.length && jatahRiset > 0 && k.sisaWaktu() < 110_000) {
+    catat("A3 (kode)", "lewati_riset_tambahan", {}, "sisa waktu " + Math.round(k.sisaWaktu() / 1000) + " detik tidak cukup untuk riset dan penilaian ulang; skor tetap");
+  } else if (kurang.length && jatahRiset > 0) {
     const ukuranGudangSebelum = k.gudang.size;
     jatahRiset--;
     k.hitung.minta_riset++;
@@ -425,14 +431,14 @@ export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim, opsi: 
     );
     // Hemat token: penilaian ulang hanya bila riset tambahan benar-benar menyimpan laman baru. Tanpa bukti baru,
     // A3 ulang menghasilkan skor yang sama (terlihat pada laporan: rencana dan keputusan A3 ulang identik).
-    if (k.gudang.size > ukuranGudangSebelum) {
+    if (k.gudang.size > ukuranGudangSebelum && k.sisaWaktu() > 45_000) {
       const sebelum = skor;
       tugas3 = tugasA3(tambahan);
       await nilai("A3 ulang");
       // Penilaian ulang tidak boleh menurunkan indikator yang sudah berbukti.
       for (const ind of RUBRIK) if (sebelum[ind].skor > skor[ind].skor) skor[ind] = sebelum[ind];
     } else {
-      catat("A3 (kode)", "lewati_penilaian_ulang", {}, "riset tambahan tidak menyimpan laman baru; skor tetap");
+      catat("A3 (kode)", "lewati_penilaian_ulang", {}, k.gudang.size > ukuranGudangSebelum ? "waktu analisis hampir habis; skor tetap" : "riset tambahan tidak menyimpan laman baru; skor tetap");
     }
   }
   kirim({ event: "agent_done", agent: "a3", progress: 95, elapsed_seconds: (Date.now() - tA) / 1000 });

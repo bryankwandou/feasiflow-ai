@@ -48,8 +48,16 @@ export function modelUntuk(agen: string): string {
 // Tarif Flex: model yang sama dengan separuh harga, tetapi boleh ditunda saat server padat.
 // Setiap panggilan dicoba di Flex lebih dulu dengan batas waktu; bila lambat atau ditolak,
 // panggilan diulang di tarif biasa. GEMINI_FLEX=0 mematikannya.
-const PAKAI_FLEX = process.env.GEMINI_FLEX !== "0";
-const BATAS_FLEX_MS = Number(process.env.GEMINI_FLEX_MS ?? 25000);
+const PAKAI_FLEX_ENV = process.env.GEMINI_FLEX !== "0";
+const BATAS_FLEX_MS = Number(process.env.GEMINI_FLEX_MS ?? 12000);
+/**
+ * Flex adaptif. Dulu setiap panggilan mencoba Flex dengan batas 25 detik: saat Flex padat, 20-an panggilan per analisis
+ * masing-masing kehilangan sampai 25 detik dan analisis menembus maxDuration 300 detik (uji produksi 3 Des 2026).
+ * Kini sekali Flex lambat atau ditolak, instance ini memakai tarif biasa selama 10 menit.
+ */
+let flexMatiSampai = 0;
+const flexBoleh = () => PAKAI_FLEX_ENV && Date.now() > flexMatiSampai;
+const matikanFlex = () => { flexMatiSampai = Date.now() + 10 * 60_000; };
 
 async function kirimGemini(model: string, badan: Record<string, unknown>, flex: boolean): Promise<Response> {
   const pengendali = new AbortController();
@@ -78,12 +86,13 @@ export async function cariGoogle(
     generationConfig: { temperature: 0, maxOutputTokens: 380 },
   };
   let res: Response | null = null;
-  if (PAKAI_FLEX) {
+  if (flexBoleh()) {
     try {
       res = await kirimGemini(model, badan, true);
-      if (!res.ok) res = null;
+      if (!res.ok) { res = null; matikanFlex(); }
     } catch {
       res = null;
+      matikanFlex();
     }
   }
   if (!res) res = await kirimGemini(model, badan, false);
@@ -194,7 +203,7 @@ export async function panggilGemini(
   if (opsi.alat?.length) badan.tools = [{ functionDeclarations: opsi.alat }];
 
   let galat = "";
-  let flex = PAKAI_FLEX;
+  let flex = flexBoleh();
   const t0 = Date.now();
   const akhir = opsi.isi[opsi.isi.length - 1];
   const masukan = (akhir?.parts || []).map((b) => (typeof b.text === "string" ? b.text : b.functionResponse ? "[hasil alat " + b.functionResponse.name + "] " + JSON.stringify(b.functionResponse.response).slice(0, 600) : "")).join(" | ");
@@ -206,19 +215,20 @@ export async function panggilGemini(
     } catch (e) {
       galat = String(e);
       // Flex yang lambat atau terputus langsung diganti tarif biasa, tanpa menunggu.
-      if (denganFlex) flex = false;
+      if (denganFlex) { flex = false; matikanFlex(); }
       else await tidur(1500 * (coba + 1));
       continue;
     }
     if (res.status === 429 || res.status >= 500) {
       galat = `HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`;
-      if (denganFlex) flex = false;
+      if (denganFlex) { flex = false; matikanFlex(); }
       else await tidur(2500 * (coba + 1));
       continue;
     }
     if (!res.ok && denganFlex) {
       galat = `Flex HTTP ${res.status}`;
       flex = false;
+      matikanFlex();
       continue;
     }
     if (!res.ok) {

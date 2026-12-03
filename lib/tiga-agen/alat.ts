@@ -18,6 +18,18 @@ const MAKS_URL_CONTEXT = 3;
 /** Simpanan laman segar dipakai tanpa mengambil ulang; simpanan lama hanya cadangan bila laman asli gagal dibaca. */
 const HARI_SEGAR = 14;
 const HARI_CADANGAN = 365;
+/**
+ * Tenggat analisis. maxDuration /api/run 300 detik; analisis yang terpotong tidak menyimpan hasil maupun log. Setelah
+ * tenggat lunak, alat lambat (pencarian baru, peramban, url_context) berhenti dan agen menyusun keluaran dari bukti yang ada.
+ */
+const TENGGAT_MS = Number(process.env.TENGGAT_DETIK ?? 200) * 1000;
+const WAKTU_HABIS = "waktu analisis hampir habis; susun keluaran dari bukti yang sudah ada";
+/**
+ * Host yang selalu menolak alamat IP server Vercel untuk HTTP dan peramban (log produksi Nov-Des 2026: 18 dari 18 laman
+ * bps.go.id gagal lewat HTTP dan peramban, sebagian terbaca lewat url_context). Di Vercel laman ini langsung lewat
+ * url_context tanpa membuang 30-90 detik per alamat untuk HTTP dua kali dan peramban.
+ */
+const HOST_TOLAK_SERVER = /(^|\.)bps\.go\.id$/;
 const KATA_TETAP = [
   "pinjaman", "pendanaan", "penyaluran", "outstanding", "lpbbti", "p2p", "lending", "ojk", "pojk", "izin",
   "berizin", "twp90", "gagal bayar", "umkm", "pelaku usaha", "triliun", "miliar", "persen", "tumbuh",
@@ -194,6 +206,9 @@ export class Konteks {
   hitung = { cari: 0, cari_google: 0, jurnal: 0, http: 0, playwright: 0, url_context: 0, simpanan: 0, gagal: 0, ojk: 0, statistik: 0, lihat_bukti: 0, minta_riset: 0, minta_revisi: 0 };
   kataIde: string[];
   batasCari = BATAS_CARI;
+  /** Batas waktu analisis (epoch ms); lihat TENGGAT_MS. */
+  tenggat = Date.now() + TENGGAT_MS;
+  sisaWaktu() { return this.tenggat - Date.now(); }
   perambanDipakai = 0;
   googleDipakai = 0;
   gagalBaca = new Set<string>();
@@ -319,6 +334,7 @@ export class Konteks {
   async cari_web(args: Record<string, unknown>) {
     const kueri = daftar(args.daftar_kueri ?? args.kueri ?? Object.values(args)[0]);
     const hasil: Record<string, unknown>[] = [];
+    if (this.sisaWaktu() < 45_000) return { galat: WAKTU_HABIS, tautan_belum_dibaca: this.belumDibaca() };
     for (const k of kueri) {
       if (this.hitung.cari >= this.batasCari) {
         hasil.push({ kueri: k, galat: "batas pencarian sudah tercapai; baca laman dari tautan yang sudah ada", tautan_belum_dibaca: this.belumDibaca() });
@@ -359,6 +375,7 @@ export class Konteks {
   async cari_jurnal(args: Record<string, unknown>) {
     const kueri = daftar(args.daftar_kueri ?? args.kueri ?? Object.values(args)[0]).slice(0, 2);
     const hasil: Record<string, unknown>[] = [];
+    if (this.sisaWaktu() < 45_000) return { galat: WAKTU_HABIS };
     for (const q of kueri) {
       if (this.hitung.cari >= this.batasCari) {
         hasil.push({ kueri: q, galat: "batas pencarian sudah tercapai" });
@@ -418,20 +435,24 @@ export class Konteks {
     // url_context (yang memakan token Gemini). Jalur aslinya dibawa agar aturan sumber sah tidak berubah.
     const segar = await lamanTersimpan(alamat, HARI_SEGAR);
     let teks = "";
+    const tolakServer = !!process.env.VERCEL && HOST_TOLAK_SERVER.test(hostDari(alamat));
+    const sempit = this.sisaWaktu() < 60_000;
+    let msHttp = 0;
     if (segar) { teks = segar.teks; jalur = segar.jalur; tersimpan = segar.diambil; terbitSimpan = segar.terbit || undefined; }
-    else teks = await ambilUtuh(alamat);
+    else if (!tolakServer) { const t = Date.now(); teks = await ambilUtuh(alamat); msHttp = Date.now() - t; }
     // Coba HTTP sekali lagi sebelum menyalakan peramban; peramban dibatasi per analisis agar hemat waktu komputasi.
-    if (!segar && teks.split(/\s+/).length < 80) teks = await ambilUtuh(alamat);
+    // Ulang HTTP hanya bila percobaan pertama cepat gagal (bukan habis waktu) dan waktu analisis masih longgar.
+    if (!segar && !tolakServer && !sempit && msHttp < 6000 && teks.split(/\s+/).length < 80) teks = await ambilUtuh(alamat);
     const kataHttp = teks.split(/\s+/).filter(Boolean).length;
     let kataPeramban = -1;
-    if (kataHttp < 80 && this.perambanDipakai < MAKS_PERAMBAN) {
+    if (kataHttp < 80 && !tolakServer && !sempit && this.perambanDipakai < MAKS_PERAMBAN) {
       this.perambanDipakai++;
       jalur = "playwright";
       teks = await bukaDenganPeramban(alamat);
       kataPeramban = teks.split(/\s+/).filter(Boolean).length;
     }
     // Laman resmi (tingkat 1) yang tetap gagal karena menolak alamat IP server diambil lewat Google.
-    if (teks.split(/\s+/).length < 80 && tingkatSumber(alamat) === 1 && this.googleDipakai < MAKS_URL_CONTEXT) {
+    if (teks.split(/\s+/).length < 80 && tingkatSumber(alamat) === 1 && this.googleDipakai < MAKS_URL_CONTEXT && this.sisaWaktu() > 25_000) {
       this.googleDipakai++;
       const g = await ambilLewatGoogle(alamat, this.pakai);
       if (g.split(/\s+/).length >= 80) {

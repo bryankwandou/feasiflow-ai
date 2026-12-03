@@ -53,9 +53,13 @@ async function tulis(rows: BarisLog[]) {
 /** Jalankan fn dalam konteks log satu analisis; baris ditulis setelah fn selesai atau gagal. */
 export async function denganLog<T>(id: string, versi: string, fn: () => Promise<T>): Promise<T> {
   const k: Konteks = { id, versi, tampung: [] };
+  // Analisis yang dihentikan maxDuration (300 detik) tidak sampai ke finally, sehingga seluruh log hilang (uji produksi
+  // 3 Des 2026: 1 baris tersisa). Baris yang sudah ada ditulis lebih dulu pada detik ke-280.
+  const siram = setTimeout(() => { void tulis(k.tampung.splice(0)); }, Number(process.env.SIRAM_LOG_MS ?? 280_000));
   try {
     return await penyimpan.run(k, fn);
   } finally {
+    clearTimeout(siram);
     await tulis(k.tampung.splice(0));
   }
 }

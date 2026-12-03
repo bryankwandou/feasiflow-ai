@@ -14,7 +14,7 @@ import { kutipanAda, nilaiBerdasar, petakanKeIde, type Panggil } from "../lib/ti
 import { alasanTakBermakna } from "../lib/tiga-agen/pemeriksa-isian";
 import { namaTanpaDirektori } from "../lib/tiga-agen/pipeline";
 import { kataDidukung } from "../lib/tiga-agen/rekomendasi";
-import { takTerbaca } from "../lib/tiga-agen/alat";
+import { Konteks, takTerbaca } from "../lib/tiga-agen/alat";
 import { cariLuarLpbbti } from "../lib/tiga-agen/aturan";
 import { skorD3a } from "../lib/tiga-agen/aturan-kode";
 
@@ -145,6 +145,15 @@ uji("pemetaan: tim di slide menjadi rencana_sdm; calon_pelanggan pilot diterima"
     calon_pelanggan: { nilai: "Pilot satu koperasi padi", kutipan: "Pilot satu koperasi padi" } }) });
   assert.ok(r.ide.rencana_sdm?.includes("Engineering"), JSON.stringify(r));
   assert.equal(r.ide.calon_pelanggan, "Pilot satu koperasi padi");
+});
+
+// 11. Uji produksi 3 Des 2026: analisis menembus maxDuration 300 detik (BPS ditolak server, Flex lambat, riset A3 tambahan).
+uji("tenggat: setelah tenggat lunak, pencarian baru ditolak tanpa jaringan dan agen diminta menyusun dari bukti yang ada", async () => {
+  const k = new Konteks({ produk: "x", segmen: "x", wilayah: "x", saluran: "x", pendapatan: "x", deskripsi: "x" });
+  k.tenggat = Date.now() + 10_000;
+  const r = (await k.cari_web({ daftar_kueri: ["statistik petani"] })) as { galat?: string };
+  assert.match(String(r.galat), /waktu analisis hampir habis/);
+  assert.equal(k.hitung.cari, 0);
 });
 
 (async () => {
