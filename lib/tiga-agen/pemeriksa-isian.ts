@@ -188,7 +188,7 @@ export function periksaKode(ide: Partial<Ide>): HasilPeriksa {
   if (b === 0) tambah("biaya_bulanan", "biaya per bulan nol tidak wajar untuk penyelenggara LPBBTI", "peringatan");
 
   // Kegiatan di luar LPBBTI tidak ditolak di sini: dinilai aturan gugur D3a yang sama dengan pipeline.
-  const semua = KUNCI_IDE.map((k) => nilai(ide, k)).join(" . ");
+  const semua = KUNCI_IDE.filter((k) => k !== "rencana_sdm").map((k) => nilai(ide, k)).join(" . ");
   if (cariLuarLpbbti(semua) || LUAR_PRODUK.test(nilai(ide, "produk"))) {
     tambah("produk", "ide menyebut kegiatan di luar LPBBTI; akan dinilai aturan gugur D3a", "peringatan");
   }

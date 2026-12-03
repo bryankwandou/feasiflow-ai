@@ -133,6 +133,8 @@ uji("cariLuarLpbbti: penyangkalan DeFi/token tidak menggugurkan D3a, pemakaian t
     pendapatan: "bunga 6%; Tanpa biaya deposit dan dana klaim tidak diputar di DeFi" };
   assert.equal(skorD3a(ide)?.skor, 100);
   assert.equal(skorD3a({ ...ide, pendapatan: "bunga 6% dibayar dengan token" })?.skor, 0);
+  // Riwayat tim bukan kegiatan usaha: "Empat tahun di DeFi" pada rencana_sdm tidak menggugurkan D3a.
+  assert.equal(skorD3a({ ...ide, rencana_sdm: "Evander Franklin (Empat tahun di DeFi); Engineering" } as typeof ide)?.skor, 100);
 });
 
 uji("pemetaan: tim di slide menjadi rencana_sdm; calon_pelanggan pilot diterima", async () => {

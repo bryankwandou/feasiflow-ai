@@ -9,6 +9,14 @@ const PENYANGKAL = /\b(tidak|tanpa|bukan|tak|non|no|not|without|never|dibuang|me
  * kalimat penyangkalan membuat D3a = 0 dan ide gugur. Penyangkal dicari pada 6 kata sebelum kata kunci dalam klausa
  * yang sama (dipotong titik, titik koma, koma, titik dua, atau baris baru). "tanpa rupiah" sendiri tetap dihitung.
  */
+/**
+ * Isian yang menggambarkan KEGIATAN usaha, dasar aturan D3a. rencana_sdm dikecualikan: riwayat tim ("empat tahun di
+ * DeFi") bukan kegiatan usaha yang diajukan; tanpa pengecualian ini latar belakang pendiri membuat ide gugur.
+ */
+export function teksKegiatan(ide: object): string {
+  return Object.entries(ide).filter(([k, v]) => k !== "rencana_sdm" && typeof v === "string").map(([, v]) => v).join(" . ");
+}
+
 export function cariLuarLpbbti(teks: string): RegExpExecArray | null {
   const re = new RegExp(LUAR_LPBBTI.source, "gi");
   let m: RegExpExecArray | null;
