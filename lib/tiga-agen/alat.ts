@@ -1,7 +1,7 @@
 // Alat yang dapat dipilih agen. Pengambilan laman selalu utuh dan disimpan
 // sebagai bukti; yang dikembalikan kepada agen adalah kutipan yang relevan.
 
-import { cariTersimpan, simpanCari } from "./simpan";
+import { cariTersimpan, lamanTersimpan, simpanCari, simpanLaman } from "./simpan";
 import { cocokDomain, extractMainText, hostDari, tierOf } from "@/lib/agents-ts/search";
 import direktori from "./direktori-lpbbti.json";
 import statistik from "./statistik-lpbbti.json";
@@ -15,6 +15,9 @@ const BATAS_CARI = 4;
 const BATAS_BACA = 12;
 const MAKS_PERAMBAN = Number(process.env.MAKS_PERAMBAN ?? 6);
 const MAKS_URL_CONTEXT = 3;
+/** Simpanan laman segar dipakai tanpa mengambil ulang; simpanan lama hanya cadangan bila laman asli gagal dibaca. */
+const HARI_SEGAR = 14;
+const HARI_CADANGAN = 365;
 const KATA_TETAP = [
   "pinjaman", "pendanaan", "penyaluran", "outstanding", "lpbbti", "p2p", "lending", "ojk", "pojk", "izin",
   "berizin", "twp90", "gagal bayar", "umkm", "pelaku usaha", "triliun", "miliar", "persen", "tumbuh",
@@ -174,7 +177,7 @@ export interface Penyaringan {
 }
 
 export class Konteks {
-  gudang = new Map<string, { teks: string; judul: string; jalur: Bukti["jalur"]; tingkat: Tingkat4; terbit?: string }>();
+  gudang = new Map<string, { teks: string; judul: string; jalur: Bukti["jalur"]; tingkat: Tingkat4; terbit?: string; tersimpan?: string }>();
   /** Hasil cek_statistik_ojk untuk wilayah sasaran, dipakai kode untuk menetapkan D1a. */
   statistik: {
     wilayah: string;
@@ -188,7 +191,7 @@ export class Konteks {
   } | null = null;
   judul = new Map<string, string>();
   jejak: Jejak[] = [];
-  hitung = { cari: 0, cari_google: 0, jurnal: 0, http: 0, playwright: 0, url_context: 0, gagal: 0, ojk: 0, statistik: 0, lihat_bukti: 0, minta_riset: 0, minta_revisi: 0 };
+  hitung = { cari: 0, cari_google: 0, jurnal: 0, http: 0, playwright: 0, url_context: 0, simpanan: 0, gagal: 0, ojk: 0, statistik: 0, lihat_bukti: 0, minta_riset: 0, minta_revisi: 0 };
   kataIde: string[];
   batasCari = BATAS_CARI;
   perambanDipakai = 0;
@@ -281,6 +284,7 @@ export class Konteks {
         skala: 4,
         kata: v.teks.split(/\s+/).length,
         ...(v.terbit ? { terbit: v.terbit, kedaluwarsa: umurBulan(v.terbit) > BATAS_BULAN } : {}),
+        ...(v.tersimpan ? { tersimpan: v.tersimpan } : {}),
       }),
     );
     return b;
@@ -408,9 +412,16 @@ export class Konteks {
     // Hanya alamat dari hasil cari_web/cari_jurnal (atau sumber resmi tetap) yang boleh dibaca, bukan alamat yang disebut di ide atau di isi laman.
     if (!this.judul.has(alamat) && tingkatSumber(alamat) !== 1) return { alamat, galat: "alamat ini tidak ada di hasil pencarian; baca alamat dari hasil cari_web atau cari_jurnal" };
     let jalur: Bukti["jalur"] = "http";
-    let teks = await ambilUtuh(alamat);
+    let tersimpan: string | undefined;
+    let terbitSimpan: string | undefined;
+    // Simpanan laman (Neon): laman yang terbaca dalam 14 hari terakhir dipakai lagi tanpa HTTP, peramban, atau
+    // url_context (yang memakan token Gemini). Jalur aslinya dibawa agar aturan sumber sah tidak berubah.
+    const segar = await lamanTersimpan(alamat, HARI_SEGAR);
+    let teks = "";
+    if (segar) { teks = segar.teks; jalur = segar.jalur; tersimpan = segar.diambil; terbitSimpan = segar.terbit || undefined; }
+    else teks = await ambilUtuh(alamat);
     // Coba HTTP sekali lagi sebelum menyalakan peramban; peramban dibatasi per analisis agar hemat waktu komputasi.
-    if (teks.split(/\s+/).length < 80) teks = await ambilUtuh(alamat);
+    if (!segar && teks.split(/\s+/).length < 80) teks = await ambilUtuh(alamat);
     const kataHttp = teks.split(/\s+/).filter(Boolean).length;
     let kataPeramban = -1;
     if (kataHttp < 80 && this.perambanDipakai < MAKS_PERAMBAN) {
@@ -428,6 +439,11 @@ export class Konteks {
         jalur = "url_context";
       }
     }
+    // Laman asli gagal: salinan tersimpan sampai 365 hari dipakai sebagai cadangan, dengan tanggal ambilnya.
+    if (teks.split(/\s+/).length < 80) {
+      const cadangan = await lamanTersimpan(alamat, HARI_CADANGAN);
+      if (cadangan) { teks = cadangan.teks; jalur = cadangan.jalur; tersimpan = cadangan.diambil; terbitSimpan = cadangan.terbit || undefined; }
+    }
     if (teks.split(/\s+/).length < 80) {
       this.hitung.gagal++;
       this.gagalBaca.add(alamat);
@@ -436,16 +452,19 @@ export class Konteks {
     }
     // Penyaring evaluasi: isi laman yang memuat istilah terlarang dibuang sebelum disimpan atau dikirim ke model.
     if (this.buangBila(alamat, "baca_laman", teks)) { this.gagalBaca.add(alamat); return { alamat, galat: "laman tidak tersedia; pilih alamat lain" }; }
-    this.hitung[jalur]++;
+    if (tersimpan) this.hitung.simpanan++;
+    else this.hitung[jalur]++;
     const tingkat = tingkatSumber(alamat);
-    const terbit = tanggalLaman.get(alamat) || tanggalTerbit("", alamat);
-    this.gudang.set(alamat, { teks, judul: this.judul.get(alamat) || alamat, jalur, tingkat, terbit });
+    const terbit = (tersimpan ? terbitSimpan : tanggalLaman.get(alamat)) || tanggalTerbit("", alamat);
+    if (!tersimpan) await simpanLaman(alamat, teks, jalur, terbit);
+    this.gudang.set(alamat, { teks, judul: this.judul.get(alamat) || alamat, jalur, tingkat, terbit, ...(tersimpan ? { tersimpan } : {}) });
     const lama = !!terbit && umurBulan(terbit) > BATAS_BULAN;
     return {
       alamat,
       jalur,
       tingkat,
       jumlah_kata: teks.split(/\s+/).length,
+      ...(tersimpan ? { tersimpan: "teks dari simpanan laman, diambil " + tersimpan } : {}),
       ...(tingkat >= 3 ? { catatan_tingkat: "sumber tingkat " + tingkat + ": hanya keterangan, angkanya tidak boleh menjadi dasar skor" } : {}),
       ...(terbit ? { terbit } : {}),
       ...(lama
@@ -457,7 +476,7 @@ export class Konteks {
 
   async baca_laman(args: Record<string, unknown>) {
     let alamat = daftar(args.daftar_alamat ?? args.alamat ?? Object.values(args)[0]).slice(0, 6);
-    const sisa = BATAS_BACA - (this.hitung.http + this.hitung.playwright + this.hitung.url_context + this.hitung.gagal);
+    const sisa = BATAS_BACA - (this.hitung.http + this.hitung.playwright + this.hitung.url_context + this.hitung.simpanan + this.hitung.gagal);
     if (sisa <= 0) return { galat: "batas pembacaan laman tercapai" };
     alamat = alamat.slice(0, sisa);
     const laman = await Promise.all(alamat.map((a) => this.bacaSatu(a)));

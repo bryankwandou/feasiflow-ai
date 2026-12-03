@@ -6,8 +6,9 @@
 //  4. A1 menulis "CROWDE tercatat dalam direktori" padahal Direktori Maret 2026 hanya memuat Crowdo;
 //  5. rencana aksi mengutip berkas statistik untuk klaim yang tidak ada di berkas itu;
 //  6. agen menghabiskan giliran membaca YouTube dan aplikasi data.ojk.go.id yang pasti gagal.
+//  7. laman ASP.NET (ojk.go.id/*.aspx) kehilangan seluruh isi karena <form> dibuang; 8. tabel BPS dimuat lewat RSC.
 import assert from "node:assert/strict";
-import { teksDokumen } from "../lib/agents-ts/search";
+import { extractMainText, tabelBps, teksDokumen } from "../lib/agents-ts/search";
 import { kutipanAda, nilaiBerdasar, petakanKeIde, type Panggil } from "../lib/tiga-agen/ambil-dokumen";
 import { alasanTakBermakna } from "../lib/tiga-agen/pemeriksa-isian";
 import { namaTanpaDirektori } from "../lib/tiga-agen/pipeline";
@@ -94,6 +95,32 @@ uji("kataDidukung: klaim berlapis dengan sitasi berkas statistik ditolak, klaim 
 uji("takTerbaca: video, media sosial, dan aplikasi data OJK ditolak sebelum diambil", () => {
   for (const a of ["https://www.youtube.com/watch?v=1", "https://youtu.be/x", "https://data.ojk.go.id/SJKPublic", "https://www.instagram.com/p/1"]) assert.ok(takTerbaca(a), a);
   for (const a of ["https://ojk.go.id/id/berita", "https://www.bps.go.id/id", "https://keuangan.kontan.co.id/news/x"]) assert.ok(!takTerbaca(a), a);
+});
+
+// 7. 49 dari 76 kegagalan baca_laman (log produksi 30 hari) adalah laman ojk.go.id/*.aspx: ASP.NET membungkus seluruh
+//    badan halaman dalam satu <form>, dan pengekstrak membuang form beserta isinya (tersisa 6-8 kata judul).
+uji("extractMainText: isi laman ASP.NET di dalam <form id=aspnetForm> tetap terbaca, kotak isian dibuang", () => {
+  const par = "Peraturan Otoritas Jasa Keuangan ini mengatur penyelenggaraan layanan pendanaan bersama berbasis teknologi informasi termasuk ekuitas minimum.";
+  const html = `<html><body><form method="post" id="aspnetForm"><input type="hidden" name="__VIEWSTATE" value="abc"/>
+    <h1>Layanan Pendanaan Bersama Berbasis Teknologi Informasi</h1>${`<p>${par}</p>`.repeat(4)}
+    <select name="x"><option>Pilihan bahasa yang sangat panjang sekali untuk diuji</option></select></form></body></html>`;
+  const t = extractMainText(html);
+  assert.ok(t.includes("ekuitas minimum"), "isi form hilang");
+  assert.ok(!/VIEWSTATE|Pilihan bahasa/.test(t), "kotak isian ikut terbaca");
+});
+
+// 8. Tabel dinamis BPS dimuat sebagai muatan RSC berformat WebAPI (var/vervar/turvar/tahun/turtahun/datacontent).
+uji("tabelBps: tabel dinamis BPS dari muatan RSC ditulis ulang sebagai baris wilayah | rincian | tahun | nilai", () => {
+  const data = { var: [{ val: 440, label: "Jumlah Perusahaan Industri Mikro dan Kecil", unit: "Unit" }], turvar: [{ val: 638, label: "Mikro" }, { val: 639, label: "Kecil" }],
+    labelvervar: "Provinsi", vervar: [{ val: 1100, label: "ACEH" }, { val: 5300, label: "NUSA TENGGARA TIMUR" }], tahun: [{ val: 125, label: "2025" }],
+    turtahun: [{ val: 0, label: "Tahun" }], datacontent: { "11004406381250": 101654, "11004406391250": 2922, "53004406381250": 94210 } };
+  const html = `<html><body><nav>Beranda Tabel</nav><script>self.__next_f.push([1,${JSON.stringify("5:" + JSON.stringify({ data }))}])</script></body></html>`;
+  const t = tabelBps(html);
+  assert.ok(t.startsWith("Tabel BPS: Jumlah Perusahaan Industri Mikro dan Kecil (satuan: Unit)"), t.slice(0, 120));
+  assert.ok(t.includes("ACEH | Mikro | 2025 | 101654") && t.includes("ACEH | Kecil | 2025 | 2922") && t.includes("NUSA TENGGARA TIMUR | Mikro | 2025 | 94210"), t);
+  assert.ok(!t.includes("NUSA TENGGARA TIMUR | Kecil"), "sel kosong ikut ditulis");
+  assert.equal(tabelBps("<p>tanpa tabel</p>"), "");
+  assert.ok(extractMainText(html).startsWith("Tabel BPS:"));
 });
 
 (async () => {

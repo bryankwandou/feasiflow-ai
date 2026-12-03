@@ -121,6 +121,8 @@ export interface Bukti {
   terbit?: string;
   /** Benar bila terbit lebih dari 24 bulan sebelum analisis. */
   kedaluwarsa?: boolean;
+  /** Tanggal ambil (TTTT-BB-HH) bila teks berasal dari simpanan laman, bukan diambil saat analisis ini. */
+  tersimpan?: string;
 }
 
 export interface Jejak {

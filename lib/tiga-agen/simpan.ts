@@ -52,6 +52,13 @@ function siapkan(): Promise<void> {
         dibuat timestamptz NOT NULL DEFAULT now(),
         tautan jsonb NOT NULL
       )`;
+      await q`CREATE TABLE IF NOT EXISTS feasiflow_laman (
+        alamat text PRIMARY KEY,
+        diambil timestamptz NOT NULL DEFAULT now(),
+        jalur text NOT NULL,
+        terbit text,
+        teks text NOT NULL
+      )`;
     })().catch((e) => {
       siap = null;
       throw e;
@@ -135,6 +142,28 @@ export const simpanCari = (kueri: string, tautan: Tautan) =>
   aman<void>(undefined, async () => {
     await sql()`INSERT INTO feasiflow_cari (kueri, tautan) VALUES (${kueri}, ${JSON.stringify(tautan)}::jsonb)
       ON CONFLICT (kueri) DO UPDATE SET tautan = EXCLUDED.tautan, dibuat = now()`;
+  });
+
+export type LamanTersimpan = { teks: string; jalur: "http" | "playwright" | "url_context"; terbit: string | null; diambil: string; umur_hari: number };
+
+/**
+ * Simpanan laman: teks utuh laman yang pernah terbaca, dengan jalur asli dan tanggal ambil. Dipakai lagi tanpa
+ * mengambil ulang bila umurnya tidak lebih dari maksHari. Jalur asli dipertahankan karena aturan kode menolak
+ * url_context sebagai dasar skor; simpanan tidak boleh mengubah laman url_context menjadi seolah terbaca langsung.
+ */
+export const lamanTersimpan = (alamat: string, maksHari: number) =>
+  aman<LamanTersimpan | null>(null, async () => {
+    const r = await sql()`SELECT teks, jalur, terbit, to_char(diambil AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS diambil,
+        floor(extract(epoch FROM now() - diambil) / 86400)::int AS umur_hari
+      FROM feasiflow_laman WHERE alamat = ${alamat} AND diambil > now() - make_interval(days => ${maksHari})`;
+    return r[0] ? (r[0] as LamanTersimpan) : null;
+  });
+
+export const simpanLaman = (alamat: string, teks: string, jalur: string, terbit?: string) =>
+  aman<void>(undefined, async () => {
+    if (jalur === "berkas" || teks.split(/\s+/).length < 80) return;
+    await sql()`INSERT INTO feasiflow_laman (alamat, jalur, terbit, teks) VALUES (${alamat}, ${jalur}, ${terbit || null}, ${teks.slice(0, 80000)})
+      ON CONFLICT (alamat) DO UPDATE SET jalur = EXCLUDED.jalur, terbit = EXCLUDED.terbit, teks = EXCLUDED.teks, diambil = now()`;
   });
 
 // ── Log bukti ────────────────────────────────────────────────────────────

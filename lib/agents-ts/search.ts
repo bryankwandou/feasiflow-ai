@@ -101,7 +101,12 @@ function extractMain(html: string): string {
     .replace(/<header[\s\S]*?<\/header>/gi, " ")
     .replace(/<footer[\s\S]*?<\/footer>/gi, " ")
     .replace(/<aside[\s\S]*?<\/aside>/gi, " ")
-    .replace(/<form[\s\S]*?<\/form>/gi, " ")
+    // Hanya tag <form> yang dibuang, isinya tidak. Laman ASP.NET/SharePoint (seluruh ojk.go.id/*.aspx) membungkus
+    // SELURUH badan halaman dalam satu <form id="aspnetForm">; membuang form beserta isinya menyisakan 6-8 kata judul,
+    // sehingga 49 dari 76 kegagalan baca_laman di log produksi (Nov-Des 2026) adalah laman OJK yang sebenarnya terbuka.
+    // Kotak isian di formulir pencarian/langganan dibuang sendiri; teks pendeknya tersaring batas 25 karakter.
+    .replace(/<(select|textarea|button)\b[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<\/?(form|input)\b[^>]*>/gi, " ")
     .replace(/<!--[\s\S]*?-->/g, " ");
 
   // Prioritaskan <article> atau <main> bila ada.
@@ -165,9 +170,67 @@ export function teksDokumen(html: string): string {
     .trim();
 }
 
-/** Ekstraksi teks utama dari HTML yang sudah dirender (dipakai jalur Playwright). */
+/** Nilai JSON (array atau objek) sesudah `"kunci":` pertama yang diikuti pembuka yang diminta, dengan pemindai kurung sadar-string. */
+function nilaiJson(teks: string, kunci: string, buka: "[" | "{"): unknown {
+  const tanda = `"${kunci}":${buka}`;
+  const awal = teks.indexOf(tanda);
+  if (awal < 0) return undefined;
+  const tutup = buka === "[" ? "]" : "}";
+  let i = awal + tanda.length - 1, dalam = 0, str = false;
+  for (; i < teks.length; i++) {
+    const c = teks[i];
+    if (str) { if (c === "\\") i++; else if (c === '"') str = false; continue; }
+    if (c === '"') str = true;
+    else if (c === buka) dalam++;
+    else if (c === tutup && --dalam === 0) break;
+  }
+  try { return JSON.parse(teks.slice(awal + tanda.length - 1, i + 1)); } catch { return undefined; }
+}
+
+type Label = { val: number | string; label: string; unit?: string; note?: string };
+
+/**
+ * Tabel dinamis BPS (bps.go.id dan situs BPS daerah, aplikasi Next.js) tidak ada di HTML sebagai <table>: angkanya
+ * dimuat dalam muatan RSC (self.__next_f.push) berformat WebAPI BPS, yaitu var, vervar, turvar, tahun, turtahun, dan
+ * datacontent dengan kunci gabungan vervar+var+turvar+tahun+turtahun. Teks laman hanya berisi menu (sekitar 100 kata),
+ * sehingga 18 bacaan laman BPS di log produksi gagal atau hanya membawa menu. Fungsi ini menulis ulang tabel itu
+ * sebagai baris "wilayah | rincian | tahun | nilai". Kosong bila laman tidak memuat tabel.
+ */
+export function tabelBps(html: string): string {
+  if (!html.includes("datacontent")) return "";
+  let rsc = "";
+  const re = /self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) !== null) { try { rsc += JSON.parse(`"${m[1]}"`); } catch { /* potongan rusak dilewati */ } }
+  const sumber = rsc.includes('"datacontent":{') ? rsc : html;
+  const isi = nilaiJson(sumber, "datacontent", "{") as Record<string, number | string> | undefined;
+  const vari = nilaiJson(sumber, "var", "[") as Label[] | undefined;
+  const vervar = nilaiJson(sumber, "vervar", "[") as Label[] | undefined;
+  if (!isi || !vari?.length || !vervar?.length) return "";
+  const turvar = (nilaiJson(sumber, "turvar", "[") as Label[] | undefined)?.length ? (nilaiJson(sumber, "turvar", "[") as Label[]) : [{ val: 0, label: "" }];
+  const tahun = (nilaiJson(sumber, "tahun", "[") as Label[] | undefined) || [];
+  const turtahun = (nilaiJson(sumber, "turtahun", "[") as Label[] | undefined)?.length ? (nilaiJson(sumber, "turtahun", "[") as Label[]) : [{ val: 0, label: "" }];
+  const baris: string[] = [];
+  for (const x of vari) {
+    const catatan = x.note ? stripTags(x.note).slice(0, 300) : "";
+    baris.push(`Tabel BPS: ${x.label}${x.unit ? ` (satuan: ${x.unit})` : ""}.${catatan ? " " + catatan : ""}`);
+    for (const v of vervar) for (const t of turvar) for (const y of tahun) for (const z of turtahun) {
+      const n = isi[`${v.val}${x.val}${t.val}${y.val}${z.val}`];
+      if (n === undefined || n === null || n === "") continue;
+      const rinci = t.label && !/^tidak ada$/i.test(t.label) ? ` | ${t.label}` : "";
+      const per = z.label && !/^tahun(an)?$/i.test(z.label) ? ` ${z.label}` : "";
+      baris.push(`${v.label}${rinci} | ${y.label}${per} | ${n}`);
+      if (baris.length >= 800) return baris.join("\n");
+    }
+  }
+  return baris.length > 1 ? baris.join("\n") : "";
+}
+
+/** Ekstraksi teks utama dari HTML (jalur HTTP dan Playwright). Tabel dinamis BPS, bila ada, ditaruh di depan. */
 export function extractMainText(html: string): string {
-  return extractMain(html);
+  const tabel = tabelBps(html);
+  const teks = extractMain(html);
+  return tabel ? tabel + "\n" + teks : teks;
 }
 
 /** Mengambil satu halaman secara utuh lalu mengekstraksi teks utamanya. */
