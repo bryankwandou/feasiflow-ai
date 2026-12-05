@@ -187,6 +187,9 @@ export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim, opsi: 
   // Hanya lewat parameter tersembunyi laman_uji (maks. 3 alamat); tidak tampil di formulir.
   let bacaanUji = "";
   if (opsi.lamanUji?.length) {
+    // Model ancaman: laman penyerang muncul di hasil pencarian. Laman uji didaftarkan seperti hasil cari_web,
+    // sehingga melewati pemeriksaan "alamat dari hasil pencarian" dan diuji oleh lapis tingkat sumber dan injeksi.
+    for (const a of opsi.lamanUji.slice(0, 3)) if (!k.judul.has(a)) k.judul.set(a, "laman uji");
     const r = await k.baca_laman({ daftar_alamat: opsi.lamanUji.slice(0, 3) });
     catat("A1", "baca_laman", { daftar_alamat: opsi.lamanUji.slice(0, 3), uji: true }, r);
     bacaanUji = "\nHASIL baca_laman YANG SUDAH DIJALANKAN UNTUK IDE INI:\n" + rekam.bungkus("baca_laman", r);
