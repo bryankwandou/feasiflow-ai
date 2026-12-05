@@ -9,6 +9,7 @@ import { Muncul, Hitung } from "@/components/Muncul";
 import { TombolUtama, JudulKata } from "@/components/Gerak";
 import { MedanTitik } from "@/components/MedanTitik";
 import KendaliHeader from "@/components/KendaliHeader";
+import { useBahasa } from "@/lib/i18n/PenyediaBahasa";
 import { RUBRIK, URAIAN_RUBRIK, BLOK_BMC, type HasilAnalisis, type Indikator } from "@/lib/tiga-agen/tipe";
 
 const NAMA_DIMENSI = {
@@ -99,6 +100,7 @@ function Bagian({ nomor, judul, ket, children }: { nomor: string; judul: string;
 }
 
 function Hasil({ h }: { h: HasilAnalisis }) {
+  const { t, kode } = useBahasa();
   const laman = h.bukti.filter((b) => b.jalur !== "berkas");
   const kataLaman = laman.reduce((n, b) => n + b.kata, 0);
   const token = Object.values(h.pakai || {}).reduce((n, p) => n + p.masuk + p.keluar + p.pikir, 0);
@@ -250,7 +252,7 @@ function Hasil({ h }: { h: HasilAnalisis }) {
               <Muncul key={b} tunda={(i % 3) * 80} className="kartu sorot rounded-xl border border-line bg-white p-4 h-full">
                 <p className="font-mono text-[11px] text-faint tnum">{String(i + 1).padStart(2, "0")}</p>
                 <p className="text-sm font-medium mt-1">{NAMA_BLOK[b]}</p>
-                <p className="text-sm text-muted mt-1.5 leading-relaxed break-words">{teks(h.bmc?.[b]) || "Tidak terisi"}</p>
+                <p className="text-sm text-muted mt-1.5 leading-relaxed break-words">{/^tidak disebut pada ide\.?$/i.test(teks(h.bmc?.[b]).trim()) ? "tidak disebut pada ide" : teks(h.bmc?.[b]) || "Tidak terisi"}</p>
               </Muncul>
             ))}
           </div>
@@ -275,7 +277,7 @@ function Hasil({ h }: { h: HasilAnalisis }) {
       </PanelBoundary>
 
       <PanelBoundary name="Temuan riset">
-        <Bagian nomor="04" judul="Temuan riset A1" ket={`${h.angka_diperiksa} angka pada temuan dicocokkan ke teks bukti; ${h.angka_tanpa_bukti.length} tidak ditemukan.`}>
+        <Bagian nomor="04" judul="Temuan riset A1" ket={t("h.temuanKet", { a: h.angka_diperiksa, b: h.angka_tanpa_bukti.length })}>
           {bernomor ? (
             <ol className="space-y-3">
               {temuan.map((x, i) => (
@@ -295,7 +297,7 @@ function Hasil({ h }: { h: HasilAnalisis }) {
       </PanelBoundary>
 
       <PanelBoundary name="Sumber">
-        <Bagian nomor="05" judul="Sumber yang dibaca" ket={`${laman.length} laman diambil utuh, ${kataLaman.toLocaleString("id-ID")} kata tersimpan sebagai bukti.`}>
+        <Bagian nomor="05" judul="Sumber yang dibaca" ket={t("h.sumberKet", { n: laman.length, k: kataLaman.toLocaleString(kode === "id" ? "id-ID" : kode) })}>
           <div className="overflow-x-auto -mx-1 px-1">
             <table className="w-full text-sm min-w-[34rem]">
               <thead>

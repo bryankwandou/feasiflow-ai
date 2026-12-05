@@ -30,4 +30,4 @@ export function cariLuarLpbbti(teks: string): RegExpExecArray | null {
 /** Produk keuangan lain yang punya rezim izin sendiri (bukan pendanaan bersama). */
 export const LUAR_PRODUK = /gadai|urun dana|saham|reksa ?dana|polis|asuransi digital|dompet digital|e-?wallet/i;
 /** Produk berbentuk pendanaan atau pinjaman, yaitu kegiatan LPBBTI. */
-export const PRODUK_PENDANAAN = /pinjam|pendanaan|pembiayaan|kredit|talangan|modal|paylater|cicil|invoice|anjak piutang|dana/i;
+export const PRODUK_PENDANAAN = /pinjam|pendanaan|pembiayaan|kredit|talangan|modal|paylater|cicil|invoice|anjak piutang|dana|credit|loan|lending|financing|factoring/i;

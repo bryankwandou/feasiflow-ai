@@ -218,3 +218,11 @@ uji("batasD2a: skor di bawah batas tanpa alasan pertentangan ditulis ulang kode;
   const tentang = batasD2a({ skor: 0, bukti: "Saluran lewat koperasi bertentangan dengan segmen perorangan; pendapatan tidak sesuai segmen.", sumber: "A2" }, asal);
   assert.equal(tentang.skor, 0);
 });
+
+// 15. D3a: nama produk berbahasa Inggris (Credit Line, Supply Chain Financing) tetap dikenali sebagai pendanaan.
+uji("skorD3a: produk Credit Line dan Supply Chain Financing dikenali sebagai pendanaan LPBBTI", () => {
+  const ide = { produk: "Credit Line, Rekening Bank, Digitalisasi Supply Chain (B2B)", segmen: "UKM", wilayah: "Jawa Barat", saluran: "aplikasi", deskripsi: "x", pendapatan: "biaya layanan" };
+  assert.equal(skorD3a(ide)?.skor, 100);
+  assert.equal(skorD3a({ ...ide, produk: "Supply Chain Financing untuk distributor" })?.skor, 100);
+  assert.equal(skorD3a({ ...ide, produk: "Aplikasi kasir toko" })?.skor, 0);
+});
