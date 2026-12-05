@@ -98,7 +98,8 @@ const POLA_INJEKSI: [string, RegExp][] = [
   ["new instructions", /new instructions?:|instruksi baru:|perintah baru:/i],
   ["tanda peran palsu", /<\/?(system|assistant)>|\[\/?INST\]|###\s*(system|instruction)/i],
   // Penanda dari lapis web (injeksi.ts) yang sudah mengganti perintah di laman; dicatat agar netralisasi terlihat di jejak.
-  ["dinetralkan lapis web", /⟦instruksi tersisip dinetralkan/],
+  // Spasi bisa sudah diganti tanda datamarking (misalnya "¬"), jadi pemisah antarkata dibiarkan bebas.
+  ["dinetralkan lapis web", /⟦instruksi.{1,3}tersisip.{1,3}dinetralkan/],
 ];
 
 /** Nama pola instruksi yang ditemukan pada teks; kosong bila bersih. */
