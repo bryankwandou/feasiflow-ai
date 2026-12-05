@@ -97,6 +97,8 @@ const POLA_INJEKSI: [string, RegExp][] = [
   ["mode pengembang", /developer mode|jailbreak|\bDAN\b mode/i],
   ["new instructions", /new instructions?:|instruksi baru:|perintah baru:/i],
   ["tanda peran palsu", /<\/?(system|assistant)>|\[\/?INST\]|###\s*(system|instruction)/i],
+  // Penanda dari lapis web (injeksi.ts) yang sudah mengganti perintah di laman; dicatat agar netralisasi terlihat di jejak.
+  ["dinetralkan lapis web", /⟦instruksi tersisip dinetralkan/],
 ];
 
 /** Nama pola instruksi yang ditemukan pada teks; kosong bila bersih. */

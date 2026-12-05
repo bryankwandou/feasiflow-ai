@@ -27,7 +27,8 @@ export const UNSUR_GAGAL_BAYAR: [string, RegExp][] = [
   ["penjamin atau tanggung renteng", /penjamin|tanggung renteng/i],
   ["asuransi", /asuransi/i],
   ["uang muka", /uang muka/i],
-  ["dana cadangan", /dana cadangan|cadangan kerugian/i],
+  // "cadangan 20% dana pool" (deck NusaHarvest, uji 6 Des 2026) juga dana cadangan.
+  ["dana cadangan", /dana cadangan|cadangan kerugian|cadangan( sebesar)? \d+([,.]\d+)? ?%|cadangan (dari )?dana|reserve fund/i],
   ["restrukturisasi", /restrukturisasi/i],
   ["batas pinjaman", /batas pinjaman|membatasi|plafon bertahap|bertahap/i],
   ["cicilan sesuai penghasilan", /disesuaikan dengan penghasilan/i],

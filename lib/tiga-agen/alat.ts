@@ -8,7 +8,7 @@ import statistik from "./statistik-lpbbti.json";
 import { ambilLewatGoogle, cariGoogle, type Deklarasi, type Pakai } from "./gemini";
 import type { Bukti, Ide, Jejak } from "./tipe";
 import { bukaDenganPeramban } from "./peramban";
-import { bungkusKontenWeb } from "./injeksi";
+import { bungkusKontenWeb, netralkanInjeksi } from "./injeksi";
 import { catatLog } from "./log";
 
 const BATAS_CARI = 4;
@@ -596,7 +596,8 @@ export class Konteks {
         const m = re.exec(v.teks);
         if (!m) return;
         n++;
-        hasil.push({ kata_kunci: k, alamat, kutipan: v.teks.slice(Math.max(0, m.index - 220), m.index + 380) });
+        // Potongan gudang juga dinetralkan seperti baca_laman, agar perintah di laman tidak lolos lewat jalur bukti.
+        hasil.push({ kata_kunci: k, alamat, kutipan: netralkanInjeksi(v.teks.slice(Math.max(0, m.index - 220), m.index + 380)).teks });
       });
     }
     return hasil.length ? { hasil: hasil.slice(0, 8) } : { hasil: "tidak ada bukti dengan kata kunci itu" };

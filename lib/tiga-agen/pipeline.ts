@@ -6,7 +6,7 @@ import { BATAS_BULAN, DEKLARASI, Konteks, umurBulan } from "./alat";
 import { modelUntuk, panggilGemini, type Isi, type Pakai } from "./gemini";
 import { hitungSkor } from "./kelas";
 import { hitungDinamis, type RezimModal } from "./dinamis";
-import { KALIMAT_SISTEM_INJEKSI } from "./injeksi";
+import { KALIMAT_SISTEM_INJEKSI, netralkanInjeksi } from "./injeksi";
 import { buatRekomendasiAksi, sumberDariGudang } from "./rekomendasi";
 import { betulkanObjek } from "./singkatan";
 import { angkaPerButir, angkaTanpaBukti, bungkus, bungkusIde, Perekam, saringKritik } from "./agentik";
@@ -192,7 +192,8 @@ export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim, opsi: 
     for (const a of opsi.lamanUji.slice(0, 3)) if (!k.judul.has(a)) k.judul.set(a, "laman uji");
     const r = await k.baca_laman({ daftar_alamat: opsi.lamanUji.slice(0, 3) });
     catat("A1", "baca_laman", { daftar_alamat: opsi.lamanUji.slice(0, 3), uji: true }, r);
-    bacaanUji = "\nHASIL baca_laman YANG SUDAH DIJALANKAN UNTUK IDE INI:\n" + rekam.bungkus("baca_laman", r);
+    // Objek wajib diubah ke JSON; penggabungan langsung hanya mengirim "[object Object]" ke model (temuan uji 6 Des 2026).
+    bacaanUji = "\nHASIL baca_laman YANG SUDAH DIJALANKAN UNTUK IDE INI:\n" + JSON.stringify(rekam.bungkus("baca_laman", r)).slice(0, 6000);
   }
   let tugas1 = tanggal + "\nKumpulkan bukti untuk ide di bawah sesuai CARA KERJA, lalu tulis temuan sesuai FORMAT KELUARAN.\n" +
     (klaimPasar ? "Ide mengutip data pasar: " + klaimPasar.slice(0, 300) + ". Periksa angka itu ke sumber resmi yang disebut (cari lalu baca lamannya) sebelum riset lain; tulis apakah angka itu cocok.\n" : "") + ideTeks + bacaanUji;
@@ -258,7 +259,7 @@ export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim, opsi: 
       k.daftarBukti().map((b) => b.alamat).join("\n") + "\nTAUTAN HASIL PENCARIAN YANG BELUM DIBACA (baca dari sini lebih dulu):\n" +
       k.belumDibaca().join("\n") + "\nTEMUAN SEBELUMNYA:\n" + bungkus("riset_a1", riset.slice(0, 3500)) +
       (pakaiAlat ? "" : "\nKUTIPAN LAMAN YANG SUDAH DIBACA (pakai ini, tanpa alat):\n" + k.daftarBukti().filter((b) => b.tingkat && b.tingkat <= 3).slice(0, 6)
-        .map((b) => bungkus("laman", b.alamat + "\n" + (k.gudang.get(b.alamat)?.teks || "").slice(0, 900))).join("\n"));
+        .map((b) => bungkus("laman", b.alamat + "\n" + netralkanInjeksi((k.gudang.get(b.alamat)?.teks || "").slice(0, 900)).teks)).join("\n"));
     if (pakaiAlat && k.lamanTerbaca < 3) k.batasCari += 1;
   }
   if (catatanA1.size) catat("A1 (kode)", "catatan_pemeriksa", {}, Array.from(catatanA1));
