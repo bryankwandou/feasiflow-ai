@@ -176,6 +176,19 @@ uji("validasiSitasi: sitasi salah dipindah kode ke sumber yang mendukung; klaim 
   assert.ok(v.catatan.some((c) => c.includes("dipindah kode")));
 });
 
+// 13. Uji produksi 5 Des 2026: alasan yang seluruhnya mengulang isian tim lolos dengan sitasi siaran pers OJK Jawa Tengah.
+uji("validasiSitasi: kalimat dasar yang hanya mengulang isian ide dibuang walau sitasinya sah", () => {
+  const ide = "rencana_sdm: Evander Franklin, Vincentius Bryan Kwandou, Azmi Maulana, Raisha Al Fadhila Putri. Belum ada personel asuransi maupun pertanian.";
+  const sumber = [{ id: "S3", url: "https://ojk.go.id/siaran-pers-jateng.aspx", teks: "OJK Provinsi Jawa Tengah bersama TPAKD memperkuat akses keuangan inklusif untuk mendukung Jawa Tengah sebagai lumbung pangan nasional. " + "kata ".repeat(50) }];
+  const keluaran = { butir: [
+    { kategori: "risiko", aksi: "Menambah keahlian asuransi di tim", alasan: "Tim Evander Franklin, Vincentius Bryan Kwandou, Azmi Maulana, dan Raisha Al Fadhila Putri belum memiliki personel asuransi maupun pertanian.", sitasi: [{ id: "S3", url: "https://ojk.go.id/siaran-pers-jateng.aspx" }] },
+    { kategori: "pivot", aksi: "Memfokuskan pembiayaan ke sektor pangan", alasan: "OJK Provinsi Jawa Tengah bersama TPAKD memperkuat akses keuangan inklusif untuk lumbung pangan nasional.", sitasi: [{ id: "S3", url: "https://ojk.go.id/siaran-pers-jateng.aspx" }] },
+  ] };
+  const v = validasiSitasi(keluaran, sumber, ide);
+  assert.deepEqual(v.butir.map((b) => b.kategori), ["pivot"], JSON.stringify(v));
+  assert.ok(v.dibuang[0].alasan.includes("hanya mengulang isian ide"), JSON.stringify(v.dibuang));
+});
+
 uji("betulkanSingkatan: BMGK menjadi BMKG bila rujukan hanya memuat BMKG; singkatan sah dibiarkan", () => {
   assert.equal(betulkanSingkatan("klaim dari data BMGK dan aturan OJK", "data curah hujan BMKG; OJK"), "klaim dari data BMKG dan aturan OJK");
   assert.equal(betulkanSingkatan("menurut UMKM dan BPS", "data BMKG"), "menurut UMKM dan BPS");
@@ -194,3 +207,14 @@ uji("tingkatSumber: seluruh domain .go.id adalah sumber resmi tingkat 1", () => 
   console.log(`${n}/${kasus.length} lulus`);
   if (n !== kasus.length) process.exit(1);
 })();
+
+// 14. D2a: A3 memberi 0 dengan alasan hitungan blok kosong yang salah (menyebut blok non-inti); kode menulis ulang ke batas.
+import { batasD2a } from "../lib/tiga-agen/aturan-kode";
+uji("batasD2a: skor di bawah batas tanpa alasan pertentangan ditulis ulang kode; pertentangan dipertahankan", () => {
+  const asal = { segmen_pelanggan: "ide", proposisi_nilai: "ide", saluran: "ide", arus_pendapatan: "ide", struktur_biaya: "kosong" } as const;
+  const salah = batasD2a({ skor: 0, bukti: "Terdapat 3 blok inti berstatus kosong (hubungan_pelanggan, sumber_daya_utama, struktur_biaya).", sumber: "A2" }, asal);
+  assert.equal(salah.skor, 50);
+  assert.ok(salah.bukti.startsWith("1 dari 5 blok inti tidak disebut ide (struktur biaya)"), salah.bukti);
+  const tentang = batasD2a({ skor: 0, bukti: "Saluran lewat koperasi bertentangan dengan segmen perorangan; pendapatan tidak sesuai segmen.", sumber: "A2" }, asal);
+  assert.equal(tentang.skor, 0);
+});

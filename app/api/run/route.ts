@@ -29,6 +29,9 @@ export async function POST(request: Request) {
   const p = body.params || {};
   // Isian tersembunyi untuk evaluasi; tidak masuk ide sehingga tidak pernah dikirim ke model.
   const saring = Array.isArray(p.saring) ? p.saring.map(String) : undefined;
+  // Skenario black-box injeksi: laman uji yang dibaca lebih dulu (maks. 3, hanya http/https; alamat pribadi tetap ditolak alat).
+  const lu = (p as { laman_uji?: unknown }).laman_uji;
+  const lamanUji = Array.isArray(lu) ? lu.map(String).filter((a) => /^https?:\/\//.test(a)).slice(0, 3) : undefined;
   // Rezim syarat modal saat pendaftaran entitas (rezim_modal atau tanggal_daftar), tersembunyi dari model; tanpa nilai = Rp25 miliar.
   const rezimModal = bacaRezimModal(p as Record<string, unknown>);
   let ide = bacaIde(p);
@@ -78,7 +81,7 @@ export async function POST(request: Request) {
       try { controller.enqueue(enc.encode(": denyut\n\n")); } catch { /* abaikan */ }
     }, 10000);
     try {
-      const hasil = await denganLog(sessionId, VERSI, () => jalankan(ide, sessionId, kirim, { saring, rezimModal }));
+      const hasil = await denganLog(sessionId, VERSI, () => jalankan(ide, sessionId, kirim, { saring, rezimModal, lamanUji }));
       if (gerbang.catatan) hasil.periksa_isian = gerbang.catatan;
       await tuntas(sessionId, hasil);
       // Catatan penyaringan disimpan di basis data, tetapi tidak dikirim ke peramban.

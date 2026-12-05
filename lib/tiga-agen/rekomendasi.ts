@@ -139,19 +139,39 @@ export function kataDidukung(kalimat: string, korpus: string): boolean {
  * harus berkumpul di satu bagian sumber.
  */
 export function rasioDukungJendela(kalimat: string, teks: string, tambahan = "", lebar = 120): number {
-  const rata = (s: string) => s.toLowerCase().normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  // Kata yang berasal dari isian ide (mis. "modal disetor", "koperasi") dihitung didukung oleh isian itu sendiri.
-  const dariIde = new Set(rata(tambahan).split(" ").map(padan));
-  const kata = rata(kalimat).split(" ").filter((w) => w.length >= 5 && !KATA_UMUM.has(w)).map(padan);
-  if (kata.length < 3) return 1;
-  const t = rata(teks).split(" ").map(padan);
+  const t = rataKata(teks).split(" ").map(padan);
+  const kata = kataLuarIde(kalimat, tambahan);
+  if (kata === null) return 1;
+  if (!kata.length) return 0;
   let terbaik = 0;
   for (let i = 0; i < Math.max(1, t.length - lebar + 1); i += Math.max(1, lebar / 3)) {
     const jendela = new Set(t.slice(i, i + lebar));
-    terbaik = Math.max(terbaik, kata.filter((w) => jendela.has(w) || dariIde.has(w)).length / kata.length);
+    terbaik = Math.max(terbaik, kata.filter((w) => jendela.has(w)).length / kata.length);
     if (terbaik === 1) break;
   }
   return terbaik;
+}
+const rataKata = (s: string) => (s || "").toLowerCase().normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+/**
+ * Kata bermakna kalimat yang TIDAK berasal dari isian ide. Uji produksi NusaHarvest 5 Des 2026: alasan "tim belum
+ * memiliki keahlian asuransi" seluruhnya berasal dari isian tim, tetapi lolos dengan sitasi siaran pers OJK karena kata
+ * isian ide dihitung didukung. Sumber kini harus mendukung kata di luar isian ide; kalimat yang hanya mengulang isian
+ * ide (kurang dari 2 kata di luar isian) tidak punya dukungan sumber (larik kosong). null = kalimat terlalu pendek.
+ */
+function kataLuarIde(kalimat: string, tambahan: string): string[] | null {
+  const kata = rataKata(kalimat).split(" ").filter((w) => w.length >= 5 && !KATA_UMUM.has(w)).map(padan);
+  if (kata.length < 3) return null;
+  const dariIde = new Set(rataKata(tambahan).split(" ").map(padan));
+  const luar = kata.filter((w) => !dariIde.has(w));
+  return luar.length >= 2 ? luar : [];
+}
+/** Bagian kata di luar isian ide yang ada di teks sumber (seluruh teks sumber yang dikutip model). */
+export function rasioDukungSumber(kalimat: string, teksSumber: string, tambahan = ""): number {
+  const kata = kataLuarIde(kalimat, tambahan);
+  if (kata === null) return 1;
+  if (!kata.length) return 0;
+  const ada = new Set(rataKata(teksSumber).split(" ").map(padan));
+  return kata.filter((w) => ada.has(w)).length / kata.length;
 }
 /** Bagian kata bermakna kalimat yang ada di korpus (1 bila kalimat terlalu pendek untuk dinilai). */
 export function rasioDukung(kalimat: string, korpus: string): number {
@@ -226,7 +246,7 @@ export function validasiSitasi(
     // Bila sitasi tidak sah atau tidak mendukung kalimat dasar, kode memindahkan sitasi ke satu sumber terambil yang paling
     // mendukung (kata dan angka); bila tidak ada, butir tetap dibuang. Pemindahan dicatat.
     const dukungan = (ids: Sitasi[]) =>
-      ids.length ? rasioDukung(alasan, ids.map((c) => peta.get(c.id.toUpperCase())!.teks).join(" ") + " " + korpusTambahan) : 0;
+      ids.length ? rasioDukungSumber(alasan, ids.map((c) => peta.get(c.id.toUpperCase())!.teks).join(" "), korpusTambahan) : 0;
     if (!sah.length || dukungan(sah) < 0.5) {
       const angkaButir = angkaDalam(teksAksi + " " + alasan);
       let terbaik: SumberTerambil | null = null, r0 = 0;
@@ -254,9 +274,9 @@ export function validasiSitasi(
     }
     // Dukungan isi: kalimat dasar (alasan) harus memakai kata-kata yang ada di sumber yang dikutip atau di isian ide.
     // Contoh yang dibuang: "skema penahanan risiko berlapis" dengan sitasi berkas Statistik LPBBTI yang hanya memuat angka wilayah.
-    const korpusDukung = sah.map((c) => peta.get(c.id.toUpperCase())!.teks).join(" ") + " " + korpusTambahan;
-    if (!kataDidukung(alasan, korpusDukung)) {
-      dibuang.push({ aksi: teksAksi, alasan: "kalimat dasar tidak didukung isi sumber yang dikutip" });
+    if (dukungan(sah) < 0.5) {
+      const hanyaIde = kataLuarIde(alasan, korpusTambahan)?.length === 0;
+      dibuang.push({ aksi: teksAksi, alasan: hanyaIde ? "kalimat dasar hanya mengulang isian ide, tidak ada isi sumber yang dikutip" : "kalimat dasar tidak didukung isi sumber yang dikutip" });
       continue;
     }
     const kunciGanda = normalAksi(teksAksi);

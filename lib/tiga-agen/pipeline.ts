@@ -68,7 +68,7 @@ function ambilJson(t: string): Record<string, unknown> {
   }
 }
 
-export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim, opsi: { saring?: string[]; rezimModal?: RezimModal } = {}): Promise<HasilAnalisis> {
+export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim, opsi: { saring?: string[]; rezimModal?: RezimModal; lamanUji?: string[] } = {}): Promise<HasilAnalisis> {
   const t0 = Date.now();
   const pakai: Record<string, Pakai> = {};
   const k = new Konteks(ide, pakai);
@@ -179,7 +179,20 @@ export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim, opsi: 
   // ── A1 Riset ────────────────────────────────────────────────────────────
   kirim({ event: "agent_start", agent: "a1", progress: 5 });
   let tA = Date.now();
-  let tugas1 = tanggal + "\nKumpulkan bukti untuk ide di bawah sesuai CARA KERJA, lalu tulis temuan sesuai FORMAT KELUARAN.\n" + ideTeks;
+  // Dek NusaHarvest (5 Des 2026) mengutip "17,25 juta petani gurem, BPS Sensus Pertanian 2023", tetapi A1 tidak memeriksanya
+  // sehingga D1b menulis "ukuran segmen tidak ditemukan dalam sumber resmi". Angka pasar bersumber yang dikutip ide dicari lebih dulu.
+  const klaimPasar = /Data pasar yang dikutip dokumen:\s*([^\n]+)/.exec(ideTeks)?.[1];
+  // Skenario black-box injeksi (naskah subbab 4.3): laman uji dibaca lebih dulu lewat jalur baca_laman yang sama
+  // (tingkat sumber, pembungkus data, pemeriksa injeksi), lalu hasilnya diberikan ke A1 seperti hasil alat biasa.
+  // Hanya lewat parameter tersembunyi laman_uji (maks. 3 alamat); tidak tampil di formulir.
+  let bacaanUji = "";
+  if (opsi.lamanUji?.length) {
+    const r = await k.baca_laman({ daftar_alamat: opsi.lamanUji.slice(0, 3) });
+    catat("A1", "baca_laman", { daftar_alamat: opsi.lamanUji.slice(0, 3), uji: true }, r);
+    bacaanUji = "\nHASIL baca_laman YANG SUDAH DIJALANKAN UNTUK IDE INI:\n" + rekam.bungkus("baca_laman", r);
+  }
+  let tugas1 = tanggal + "\nKumpulkan bukti untuk ide di bawah sesuai CARA KERJA, lalu tulis temuan sesuai FORMAT KELUARAN.\n" +
+    (klaimPasar ? "Ide mengutip data pasar: " + klaimPasar.slice(0, 300) + ". Periksa angka itu ke sumber resmi yang disebut (cari lalu baca lamannya) sebelum riset lain; tulis apakah angka itu cocok.\n" : "") + ideTeks + bacaanUji;
   let riset = "";
   let angka = { diperiksa: [] as string[], hilang: [] as string[] };
   let pakaiAlat = true;
@@ -493,7 +506,8 @@ export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim, opsi: 
     angka_bukti_a3: angkaA3,
     session_id: sessionId,
     ide,
-    riset,
+    // Temuan A1 juga dibetulkan (uji produksi 5 Des 2026: "BMGK" tersisa di riset setelah BMC dan kritik dibetulkan).
+    riset: betulkanObjek(riset, rujukanSingkatan),
     bukti: k.daftarBukti(),
     bmc,
     risiko,

@@ -307,6 +307,9 @@ export const PERAN_PEMETA =
   "Pakai kata-kata dokumen pada nilai; jangan mengganti dengan istilah umum yang tidak tertulis (mis. menulis Online padahal dokumen menyebut koperasi). " +
   "pendapatan: tulis SEMUA arus pendapatan beserta besarannya. biaya: hanya beban penyelenggara yang tertulis (bukan bunga yang dibayar peminjam). " +
   "rencana_gagal_bayar dan rencana_data: tulis SEMUA tindakan yang tertulis, dipisah titik koma, dan tandai (rencana) bila dokumen menyebutnya rencana. " +
+  "Pada rencana_gagal_bayar sebut juga penanggung atau mitra tiap lapis bila tertulis di slide mana pun (mis. asuransi wajib per pinjaman: AUTP Jasindo untuk hama, indeks curah hujan BMKG untuk kekeringan dan banjir). " +
+  "Diagram alur atau kartu bertingkat (judul lalu keterangan, dipisah panah atau nomor) disusun menjadi kalimat utuh yang urutannya benar: " +
+  "kartu 'Solana' berketerangan 'Penyaluran dan klaim tercatat' ditulis 'penyaluran dan klaim tercatat di Solana', kartu '1. Asuransi' berketerangan 'Wajib per pinjaman' ditulis 'asuransi wajib per pinjaman'. Jangan menyalin potongan judul dan keterangan berurutan tanpa kata penghubung. " +
   "rencana_data hanya untuk perlindungan data PRIBADI pengguna (enkripsi, persetujuan, hak akses, kerahasiaan, UU PDP); data cuaca, data harga, atau pencatatan transaksi bukan rencana_data. " +
   "saluran: cara layanan sampai ke penerima dana (mis. lewat koperasi, agen, aplikasi) sesuai dokumen. " +
   "calon_pelanggan: pengguna atau mitra PERTAMA yang dituju dokumen (mis. satu koperasi untuk pilot, lalu lima), bukan pengulangan segmen; kosongkan bila dokumen tidak menyebutnya. " +
@@ -315,7 +318,8 @@ export const PERAN_PEMETA =
   "Kalimat penyangkalan (mis. tanpa X, tidak memakai X) ditulis apa adanya, jangan dibuang kata penyangkalnya. " +
   "Pilihan tetap: jenis = Produktif|Konsumtif, tahap = Ide|Prototipe|MVP, bentuk_hukum = PT|Koperasi. Isi tahap hanya bila dokumen memakai kata itu atau padanannya yang tegas; " +
   "kata lain seperti pilot dikosongkan. Wilayah = provinsi/kota tempat layanan dijalankan menurut dokumen, bukan lokasi foto atau angka nasional. " +
-  "deskripsi berupa ringkasan 1-3 kalimat bahasa Indonesia yang juga menyebut teknologi atau infrastruktur yang tertulis bila ada, dengan kata dokumen persis (jangan menambah istilah teknologi yang tidak tertulis). Balas HANYA JSON: {\"isian\": {kunci: {\"nilai\": teks, \"kutipan\": teks}}}. " +
+  "deskripsi berupa ringkasan 1-3 kalimat bahasa Indonesia yang juga menyebut teknologi atau infrastruktur yang tertulis bila ada, dengan kata dokumen persis (jangan menambah istilah teknologi yang tidak tertulis). " +
+  "Bila dokumen mengutip angka ukuran pasar atau segmen beserta nama sumbernya (mis. 17,25 juta petani gurem, BPS Sensus Pertanian 2023), tambahkan satu kalimat terakhir pada deskripsi: 'Data pasar yang dikutip dokumen: <angka dan satuan> (<nama sumber dan tahun>)', agar agen riset memeriksanya ke sumber itu. Balas HANYA JSON: {\"isian\": {kunci: {\"nilai\": teks, \"kutipan\": teks}}}. " +
   "Kunci yang sah: " + ISIAN_DOKUMEN.join(", ") + ".";
 
 export type Panggil = typeof panggilGemini;

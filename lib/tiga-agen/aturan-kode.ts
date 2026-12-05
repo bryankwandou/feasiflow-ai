@@ -194,8 +194,11 @@ export function batasD2a(x: SkorIndikator, asal: Partial<Record<string, AsalBlok
   if (!asal) return x;
   const tidakDisebut = BLOK_INTI.filter((b) => asal[b] !== "ide");
   const maks = tidakDisebut.length >= 3 ? 0 : tidakDisebut.length >= 1 ? 50 : 100;
-  // Skor di bawah batas berarti agen menemukan pertentangan: alasannya dipertahankan.
-  if (x.skor < maks || (x.skor === maks && !tidakDisebut.length)) return x;
+  // Skor di bawah batas dipertahankan hanya bila alasannya memang pertentangan antarblok. Uji produksi NusaHarvest
+  // 5 Des 2026: A3 memberi 0 dengan alasan "3 blok inti berstatus kosong" sambil menyebut blok non-inti, padahal hanya
+  // struktur_biaya yang kosong (batas 50); alasan hitungan blok kosong selalu ditulis ulang kode.
+  const pertentangan = /bertentang|pertentangan|kontradik|tidak (sesuai|selaras|menjangkau|cocok)/i.test(x.bukti || "");
+  if ((x.skor < maks && pertentangan) || (x.skor === maks && !tidakDisebut.length)) return x;
   // Skor sama dengan atau di atas batas: penjelasan ditulis kode, agar jumlah dan nama blok selalu benar
   // (pernah terjadi: model menulis "tiga blok inti kosong" sambil menyebut blok yang bukan blok inti).
   const nama = tidakDisebut.map((b) => b.replace(/_/g, " "));
