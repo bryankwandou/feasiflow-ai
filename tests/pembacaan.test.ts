@@ -13,7 +13,9 @@ import { extractMainText, tabelBps, teksDokumen } from "../lib/agents-ts/search"
 import { kutipanAda, nilaiBerdasar, petakanKeIde, type Panggil } from "../lib/tiga-agen/ambil-dokumen";
 import { alasanTakBermakna } from "../lib/tiga-agen/pemeriksa-isian";
 import { namaTanpaDirektori } from "../lib/tiga-agen/pipeline";
-import { kataDidukung } from "../lib/tiga-agen/rekomendasi";
+import { kataDidukung, validasiSitasi } from "../lib/tiga-agen/rekomendasi";
+import { betulkanSingkatan } from "../lib/tiga-agen/singkatan";
+import { tingkatSumber } from "../lib/tiga-agen/alat";
 import { Konteks, takTerbaca } from "../lib/tiga-agen/alat";
 import { cariLuarLpbbti } from "../lib/tiga-agen/aturan";
 import { skorD3a } from "../lib/tiga-agen/aturan-kode";
@@ -154,6 +156,35 @@ uji("tenggat: setelah tenggat lunak, pencarian baru ditolak tanpa jaringan dan a
   const r = (await k.cari_web({ daftar_kueri: ["statistik petani"] })) as { galat?: string };
   assert.match(String(r.galat), /waktu analisis hampir habis/);
   assert.equal(k.hitung.cari, 0);
+});
+
+// 12. Rencana aksi 0 butir: model mengutip siaran pers OJK (Inggris, TaniFund) untuk klaim POJK 40/2024 yang ada di S3.
+uji("validasiSitasi: sitasi salah dipindah kode ke sumber yang mendukung; klaim tanpa sumber pendukung tetap dibuang", () => {
+  const pojk = "Peraturan Otoritas Jasa Keuangan Nomor 40 Tahun 2024 tentang Layanan Pendanaan Bersama Berbasis Teknologi Informasi. " +
+    "Penyelenggara wajib berbentuk badan hukum perseroan terbatas atau koperasi. Penyelenggaraan LPBBTI wajib memenuhi ketentuan modal disetor paling sedikit. " + "kata pengisi ".repeat(400);
+  const sumber = [
+    { id: "S3", url: "https://ojk.go.id/pojk40.pdf", teks: pojk },
+    { id: "S4", url: "https://ojk.go.id/en/press.aspx", teks: "OJK recorded seven complaints about TaniFund after its license was revoked." },
+  ];
+  const keluaran = { butir: [
+    { kategori: "legal", aksi: "Menyesuaikan bentuk badan hukum dengan ketentuan LPBBTI", alasan: "Diperlukan kepatuhan Peraturan Otoritas Jasa Keuangan Nomor 40 Tahun 2024: penyelenggara berbentuk perseroan terbatas atau koperasi.", sitasi: [{ id: "S4", url: "https://ojk.go.id/en/press.aspx" }] },
+    { kategori: "risiko", aksi: "Membangun pusat data satelit cuaca sendiri", alasan: "Satelit cuaca milik platform menurunkan gagal panen petani sampai separuh menurut kajian internasional.", sitasi: [{ id: "S4", url: "https://ojk.go.id/en/press.aspx" }] },
+  ] };
+  const v = validasiSitasi(keluaran, sumber, "produk: pinjaman petani");
+  assert.deepEqual(v.butir.map((b) => b.sitasi[0].id), ["S3"], JSON.stringify(v));
+  assert.equal(v.dibuang.length, 1);
+  assert.ok(v.catatan.some((c) => c.includes("dipindah kode")));
+});
+
+uji("betulkanSingkatan: BMGK menjadi BMKG bila rujukan hanya memuat BMKG; singkatan sah dibiarkan", () => {
+  assert.equal(betulkanSingkatan("klaim dari data BMGK dan aturan OJK", "data curah hujan BMKG; OJK"), "klaim dari data BMKG dan aturan OJK");
+  assert.equal(betulkanSingkatan("menurut UMKM dan BPS", "data BMKG"), "menurut UMKM dan BPS");
+});
+
+uji("tingkatSumber: seluruh domain .go.id adalah sumber resmi tingkat 1", () => {
+  for (const a of ["https://bdsp2.pertanian.go.id/bdsp/id/home.html", "https://humas.jatengprov.go.id/detail?id=1", "https://jateng.bps.go.id/x"]) assert.equal(tingkatSumber(a), 1, a);
+  assert.equal(tingkatSumber("https://jatengdaily.com/2023/x"), 4);
+  assert.equal(tingkatSumber("https://evil.com/bps.go.id"), 4);
 });
 
 (async () => {

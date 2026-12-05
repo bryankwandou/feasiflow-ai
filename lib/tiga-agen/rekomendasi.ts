@@ -122,14 +122,44 @@ export function angkaDalam(teks: string): string[] {
 const KATA_UMUM = new Set([
   "dengan", "untuk", "dalam", "yang", "dapat", "akan", "agar", "secara", "sebagai", "kepada", "terhadap", "karena", "melalui",
   "tersebut", "adalah", "sudah", "telah", "masih", "lebih", "serta", "bahwa", "sesuai", "berlaku", "menurut", "sebesar", "tahun",
+  // Kata retorika model yang tidak membawa klaim (uji produksi NusaHarvest 3 Des 2026).
+  "diperlukan", "perlu", "memastikan", "maksimal", "sebagaimana", "disesuaikan", "mengingat", "didukung", "diatasi", "ketat",
+  "penting", "optimal", "efektif", "upaya", "terbatas", "meningkatkan", "memperkuat", "menjaga", "kebutuhan",
 ]);
+/** Padanan istilah: model menulis "regulasi"/"perlindungan", POJK menulis "peraturan"/"pelindungan". */
+const PADANAN: Record<string, string> = { regulasi: "peraturan", perlindungan: "pelindungan", melindungi: "pelindungan" };
+const padan = (w: string) => PADANAN[w] || w;
 /** Paling sedikit separuh kata bermakna (5 huruf atau lebih, bukan kata umum) pada kalimat dasar ada di korpus sumber. */
 export function kataDidukung(kalimat: string, korpus: string): boolean {
+  return rasioDukung(kalimat, korpus) >= 0.5;
+}
+/**
+ * Dukungan terbaik dalam satu jendela ~120 kata sumber. Dokumen panjang (POJK 80 ribu karakter) memuat hampir semua
+ * kata di suatu tempat, sehingga rasio atas seluruh dokumen mudah lolos; untuk memindahkan sitasi, kata kalimat dasar
+ * harus berkumpul di satu bagian sumber.
+ */
+export function rasioDukungJendela(kalimat: string, teks: string, tambahan = "", lebar = 120): number {
+  const rata = (s: string) => s.toLowerCase().normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  // Kata yang berasal dari isian ide (mis. "modal disetor", "koperasi") dihitung didukung oleh isian itu sendiri.
+  const dariIde = new Set(rata(tambahan).split(" ").map(padan));
+  const kata = rata(kalimat).split(" ").filter((w) => w.length >= 5 && !KATA_UMUM.has(w)).map(padan);
+  if (kata.length < 3) return 1;
+  const t = rata(teks).split(" ").map(padan);
+  let terbaik = 0;
+  for (let i = 0; i < Math.max(1, t.length - lebar + 1); i += Math.max(1, lebar / 3)) {
+    const jendela = new Set(t.slice(i, i + lebar));
+    terbaik = Math.max(terbaik, kata.filter((w) => jendela.has(w) || dariIde.has(w)).length / kata.length);
+    if (terbaik === 1) break;
+  }
+  return terbaik;
+}
+/** Bagian kata bermakna kalimat yang ada di korpus (1 bila kalimat terlalu pendek untuk dinilai). */
+export function rasioDukung(kalimat: string, korpus: string): number {
   const rata = (s: string) => s.toLowerCase().normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, " ");
   const ada = new Set(rata(korpus).split(" "));
   const kata = rata(kalimat).split(" ").filter((w) => w.length >= 5 && !KATA_UMUM.has(w));
-  if (kata.length < 3) return true;
-  return kata.filter((w) => ada.has(w)).length / kata.length >= 0.5;
+  if (kata.length < 3) return 1;
+  return kata.filter((w) => ada.has(w)).length / kata.length;
 }
 
 function normalAksi(t: string): string {
@@ -182,7 +212,7 @@ export function validasiSitasi(
       continue;
     }
     // Sitasi: id harus ada di daftar dan URL harus cocok dengan URL milik id itu.
-    const sah: Sitasi[] = [];
+    let sah: Sitasi[] = [];
     const idSah = new Set<string>();
     for (const c of p.data.sitasi) {
       const kunci = c.id.trim().toUpperCase();
@@ -190,6 +220,26 @@ export function validasiSitasi(
       if (!s || normalUrl(c.url) !== normalUrl(s.url) || idSah.has(kunci)) continue;
       idSah.add(kunci);
       sah.push({ id: s.id, url: s.url });
+    }
+    // Model sering mengutip sumber yang salah padahal sumber yang mendukung ada di daftar (uji produksi NusaHarvest
+    // 3 Des 2026: klaim POJK 40/2024 dikutip ke siaran pers OJK berbahasa Inggris tentang TaniFund, sehingga 0 butir lolos).
+    // Bila sitasi tidak sah atau tidak mendukung kalimat dasar, kode memindahkan sitasi ke satu sumber terambil yang paling
+    // mendukung (kata dan angka); bila tidak ada, butir tetap dibuang. Pemindahan dicatat.
+    const dukungan = (ids: Sitasi[]) =>
+      ids.length ? rasioDukung(alasan, ids.map((c) => peta.get(c.id.toUpperCase())!.teks).join(" ") + " " + korpusTambahan) : 0;
+    if (!sah.length || dukungan(sah) < 0.5) {
+      const angkaButir = angkaDalam(teksAksi + " " + alasan);
+      let terbaik: SumberTerambil | null = null, r0 = 0;
+      for (const s of sumber) {
+        const angkaS = new Set(angkaDalam(s.teks));
+        if (angkaButir.some((a) => !angkaS.has(a) && !angkaKorpus.has(a))) continue;
+        const r = rasioDukungJendela(alasan, s.teks, korpusTambahan);
+        if (r > r0) { terbaik = s; r0 = r; }
+      }
+      if (terbaik && r0 >= 0.5) {
+        catatan.push(`Sitasi butir "${teksAksi.slice(0, 60)}" dipindah kode dari ${sah.map((c) => c.id).join(", ") || "sitasi tidak sah"} ke ${terbaik.id} yang mendukung kalimat dasarnya.`);
+        sah = [{ id: terbaik.id, url: terbaik.url }];
+      }
     }
     if (!sah.length) {
       dibuang.push({ aksi: teksAksi, alasan: "tidak ada sitasi yang id dan URL-nya cocok dengan sumber terambil" });

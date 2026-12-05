@@ -8,6 +8,7 @@ import { hitungSkor } from "./kelas";
 import { hitungDinamis, type RezimModal } from "./dinamis";
 import { KALIMAT_SISTEM_INJEKSI } from "./injeksi";
 import { buatRekomendasiAksi, sumberDariGudang } from "./rekomendasi";
+import { betulkanObjek } from "./singkatan";
 import { angkaPerButir, angkaTanpaBukti, bungkus, bungkusIde, Perekam, saringKritik } from "./agentik";
 import {
   adaRencana, bacaBmc, batasD2a, kalimatRencana, koreksiD1b, koreksiD1c, koreksiD2c, nilaiTetap, RISIKO_DATA, RISIKO_GAGAL_BAYAR,
@@ -431,14 +432,20 @@ export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim, opsi: 
     );
     // Hemat token: penilaian ulang hanya bila riset tambahan benar-benar menyimpan laman baru. Tanpa bukti baru,
     // A3 ulang menghasilkan skor yang sama (terlihat pada laporan: rencana dan keputusan A3 ulang identik).
-    if (k.gudang.size > ukuranGudangSebelum && k.sisaWaktu() > 45_000) {
+    // Bukti baru hanya bisa mengubah indikator pasar bila tingkat 1-2 dan terbaca langsung (aturan-kode menolak tingkat 3-4,
+    // berkas, dan url_context sebagai dasar). Uji produksi 3 Des 2026: A3 dinilai ulang (34 ribu token) karena laman
+    // tingkat 4 tersimpan, dan skornya tidak berubah.
+    const baruBerguna = Array.from(k.gudang.values()).slice(ukuranGudangSebelum).some((g) => g.tingkat <= 2 && g.jalur !== "url_context" && g.jalur !== "berkas");
+    if (baruBerguna && k.sisaWaktu() > 45_000) {
       const sebelum = skor;
       tugas3 = tugasA3(tambahan);
       await nilai("A3 ulang");
       // Penilaian ulang tidak boleh menurunkan indikator yang sudah berbukti.
       for (const ind of RUBRIK) if (sebelum[ind].skor > skor[ind].skor) skor[ind] = sebelum[ind];
     } else {
-      catat("A3 (kode)", "lewati_penilaian_ulang", {}, k.gudang.size > ukuranGudangSebelum ? "waktu analisis hampir habis; skor tetap" : "riset tambahan tidak menyimpan laman baru; skor tetap");
+      catat("A3 (kode)", "lewati_penilaian_ulang", {}, baruBerguna ? "waktu analisis hampir habis; skor tetap"
+        : k.gudang.size > ukuranGudangSebelum ? "laman baru hanya tingkat 3-4 atau url_context, tidak bisa menjadi dasar skor; skor tetap"
+        : "riset tambahan tidak menyimpan laman baru; skor tetap");
     }
   }
   kirim({ event: "agent_done", agent: "a3", progress: 95, elapsed_seconds: (Date.now() - tA) / 1000 });
@@ -464,7 +471,12 @@ export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim, opsi: 
   }
 
   // Kritik A3 tidak menyentuh skor dan kelas; butir berangka tanpa bukti dibuang kode.
-  const kritik = saringKritik(kritikMentah, k.teksBerwenang() + " " + ideTeks + " " + JSON.stringify({ bmc, risiko }));
+  // Salah ketik singkatan model (mis. BMGK untuk BMKG) dibetulkan ke singkatan yang tertulis di ide atau bukti.
+  const rujukanSingkatan = ideTeks + " " + Array.from(k.gudang.values()).map((g) => g.teks).join(" ");
+  bmc = betulkanObjek(bmc, rujukanSingkatan);
+  risiko = betulkanObjek(risiko, rujukanSingkatan);
+  for (const ind of RUBRIK) skor[ind] = betulkanObjek(skor[ind], rujukanSingkatan);
+  const kritik = betulkanObjek(saringKritik(kritikMentah, k.teksBerwenang() + " " + ideTeks + " " + JSON.stringify({ bmc, risiko })), rujukanSingkatan);
   const penolakan: Record<string, number> = {};
   for (const p of pemeriksaan) for (const c of p.catatan) { const x = kategoriPenolakan(c); penolakan[x] = (penolakan[x] || 0) + 1; }
 

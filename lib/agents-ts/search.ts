@@ -62,7 +62,10 @@ export const cocokDomain = (url: string, d: string) => {
 };
 
 export function tierOf(url: string): 1 | 2 | 3 {
-  if (TIER1.some((d) => cocokDomain(url, d))) return 1;
+  // Seluruh domain .go.id (kementerian, pemerintah daerah, BPS daerah) adalah situs resmi pemerintah: pendaftarannya
+  // khusus instansi pemerintah. Dulu hanya 6 domain, sehingga bdsp2.pertanian.go.id dan jatengprov.go.id tergolong
+  // tingkat 4 padahal prompt A1 menyuruh memakai data kementerian dan pemerintah daerah (uji produksi 3 Des 2026).
+  if (TIER1.some((d) => cocokDomain(url, d)) || hostDari(url).endsWith(".go.id")) return 1;
   if (TIER2.some((d) => cocokDomain(url, d))) return 2;
   return 3;
 }
