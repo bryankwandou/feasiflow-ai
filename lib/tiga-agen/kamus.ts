@@ -21,6 +21,7 @@ tertentu tetap tiap tidak tim tindak tingkat tinggi titik toko tradisional trans
 untung usaha utama utang wajib waktu wanita warga warung wilayah wisata yang yayasan
 dan di ke dari atau oleh per serta juga para kami kamu mereka hingga sebagai secara tersebut itu bila jika supaya karena namun sudah telah setiap
 pinjol umkm ukm kur p2p lpbbti ojk bnpl bpr bprs ojol kopdit bumdes
+mahasiswa siswa indonesia karyawan individu perorangan pengusaha pedagang generasi milenial pensiunan buruh guru dosen sopir pengemudi kurir nelayan peternak penjual pembeli
 `;
 
 const DASAR_EN = `

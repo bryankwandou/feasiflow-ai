@@ -100,7 +100,9 @@ export function alasanTakBermakna(k: keyof Ide, v: string): string {
     // menggugurkan seluruh deskripsi. Ketikan acak berhuruf besar yang lebih panjang (KJHKJH) tetap tertangkap.
     if (SINGKATAN.has(w.toUpperCase()) || (/^[A-Z]{2,4}$/.test(w))) continue;
     if (huruf.length >= 4) {
-      const vokal = (huruf.match(/[aiueo]/gi) || []).length / huruf.length;
+      // y dihitung huruf hidup: istilah Inggris yang lazim di ide fintech ("Supply Chain Financing") pernah ditolak
+      // sebagai ketikan acak (uji entitas 5 Des 2026).
+      const vokal = (huruf.match(/[aiueoy]/gi) || []).length / huruf.length;
       if (vokal < 0.2) return "huruf hidupnya terlalu sedikit untuk kata yang bermakna";
     }
   }
