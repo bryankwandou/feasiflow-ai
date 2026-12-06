@@ -117,6 +117,9 @@ export function JudulKata({
         {n < semua.length - 1 ? " " : ""}
       </Fragment>
     ));
+  if (isiPengguna && !sendiri && !redup.trim()) {
+    return <h1 className={className}><span data-tanpa-terjemah="">{kata(utama, false)}</span></h1>;
+  }
   if (isiPengguna && !sendiri) {
     const [sambung, ...sisa] = redup.split(" ");
     const kunci = (teks: string, abu: boolean) => <span data-tanpa-terjemah="">{kata(teks, abu)}</span>;

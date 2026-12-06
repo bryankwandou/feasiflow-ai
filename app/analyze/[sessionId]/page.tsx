@@ -10,6 +10,7 @@ import { TombolUtama, JudulKata } from "@/components/Gerak";
 import { MedanTitik } from "@/components/MedanTitik";
 import KendaliHeader from "@/components/KendaliHeader";
 import { useBahasa } from "@/lib/i18n/PenyediaBahasa";
+import { labelIsian, rapikanNamaIsian, redupJudul } from "@/lib/tampil-isian";
 import { RUBRIK, URAIAN_RUBRIK, BLOK_BMC, type HasilAnalisis, type Indikator } from "@/lib/tiga-agen/tipe";
 
 const NAMA_DIMENSI = {
@@ -135,10 +136,10 @@ function Hasil({ h }: { h: HasilAnalisis }) {
               <div className="mt-3 text-xs text-muted leading-relaxed">
                 <p>
                   Pemeriksaan isian: putaran {h.periksa_isian.putaran}, {h.periksa_isian.masalah.length} catatan
-                  {h.periksa_isian.ditandaiTerbatas.length > 0 && <>; ditandai bukti terbatas: {h.periksa_isian.ditandaiTerbatas.join(", ")}</>}.
+                  {h.periksa_isian.ditandaiTerbatas.length > 0 && <>; ditandai bukti terbatas: {h.periksa_isian.ditandaiTerbatas.map((k) => labelIsian(k, kode)).join(", ")}</>}.
                 </p>
                 {h.periksa_isian.masalah.slice(0, 4).map((m, i) => (
-                  <p key={i} className="text-amber-700">{m.isian}: {m.alasan}</p>
+                  <p key={i} className="text-amber-700">{labelIsian(m.isian, kode)}: {rapikanNamaIsian(m.alasan, kode)}</p>
                 ))}
               </div>
             )}
@@ -224,7 +225,7 @@ function Hasil({ h }: { h: HasilAnalisis }) {
                           <p className={`h-11 rounded-lg grid place-items-center text-base font-medium tnum ${nadaSkor(s.skor)}`}>{s.skor}</p>
                           <div className="min-w-0">
                             <p className="text-[15px] font-medium"><span className="font-mono text-[13px] text-faint mr-2">{ind}</span>{URAIAN_RUBRIK[ind]}</p>
-                            <p className="text-sm text-muted mt-1.5 leading-relaxed break-words">{teks(s.bukti)}</p>
+                            <p className="text-sm text-muted mt-1.5 leading-relaxed break-words">{rapikanNamaIsian(teks(s.bukti), kode)}</p>
                             {typeof nd === "number" && (
                               <p className="text-xs text-faint mt-2 tnum">Skor dinamis 1–100: <span className="text-fg">{desimal(nd)}</span></p>
                             )}
@@ -343,7 +344,7 @@ function Hasil({ h }: { h: HasilAnalisis }) {
               {([["Kelemahan utama", h.kritik.kelemahan_utama], ["Pertanyaan tajam", h.kritik.pertanyaan_tajam], ["Syarat agar layak", h.kritik.syarat_agar_layak]] as const).map(([j, xs]) => (
                 <div key={j}>
                   <h3 className="font-medium">{j}</h3>
-                  {xs.length ? <ol className="mt-2 list-decimal pl-5 space-y-1.5 text-muted">{xs.map((x, i) => <li key={i}>{x}</li>)}</ol> : <p className="mt-2 text-faint">Tidak ada.</p>}
+                  {xs.length ? <ol className="mt-2 list-decimal pl-5 space-y-1.5 text-muted">{xs.map((x, i) => <li key={i}>{rapikanNamaIsian(x, kode)}</li>)}</ol> : <p className="mt-2 text-faint">Tidak ada.</p>}
                 </div>
               ))}
             </div>
@@ -363,7 +364,7 @@ function Hasil({ h }: { h: HasilAnalisis }) {
                   <li key={i} className="border-l-2 border-line pl-4">
                     <p className="text-xs uppercase tracking-wide text-faint">{b.kategori}</p>
                     <p className="mt-1 font-medium">{b.aksi}</p>
-                    {b.alasan && <p className="mt-1 text-muted">{b.alasan}</p>}
+                    {b.alasan && <p className="mt-1 text-muted">{rapikanNamaIsian(b.alasan, kode)}</p>}
                     <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs">
                       {b.sitasi.map((s) => <Tautan key={s.id + s.url} href={s.url} />)}
                     </p>
@@ -496,7 +497,7 @@ export default function ResultPage() {
           <JudulKata
             key={ide ? "hasil" : "jalan"}
             utama={ide ? ide.produk : "Tiga agen"}
-            redup={ide ? "untuk " + (ide.segmen || "segmen sasaran") : "sedang menilai ide Anda."}
+            redup={ide ? redupJudul(ide.produk, ide.segmen) : "sedang menilai ide Anda."}
             urutan="utama-dulu"
             isiPengguna={!!ide}
             className="judul-gelap mt-2 max-w-3xl text-[30px] leading-[1.08] md:text-[44px] md:leading-[1.05] font-medium tracking-[-0.035em] break-words"
