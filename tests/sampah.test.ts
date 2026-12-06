@@ -58,6 +58,13 @@ const KASUS: [string, Partial<Ide>][] = [
     ["istilah KUR", { ...SAH, produk: "KUR" }],
     ["istilah pinjol", { ...SAH, produk: "Pinjol produktif" }],
     ["calon pelanggan berupa angka", { ...SAH, calon_pelanggan: "120" }],
+    // Isian sah yang ditolak keliru pada uji 30 ide (6 Des 2026).
+    ["segmen Siswa SD dan SMP", { ...SAH, segmen: "Siswa SD dan SMP" }],
+    ["saluran Instagram", { ...SAH, saluran: "Instagram" }],
+    ["produk bursa kripto", { ...SAH, produk: "Bursa kripto ritel", segmen: "Investor pemula" }],
+    ["isian Inggris", { ...SAH, segmen: "Fishery SMEs", wilayah: "East Java", saluran: "Partnership with fish auction cooperatives" }],
+    ["isian Inggris 2", { ...SAH, segmen: "Gen Z", saluran: "Social media", pendapatan: "Trading fees",
+      deskripsi: "An app that auto-invests spare change into Bitcoin and stablecoins." }],
   ] as [string, Ide][]) {
     const h = await periksaIsian(ide, 1, { panggil });
     if (h.status !== "lanjut") { gagal++; console.log("GAGAL  " + n, JSON.stringify(h.catatan?.masalah)); } else console.log("lulus  " + n);

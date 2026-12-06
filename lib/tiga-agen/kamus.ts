@@ -62,6 +62,8 @@ const ALIAS = [
   "indonesia", "nasional", "seluruh indonesia", "jakarta", "jabodetabek", "yogyakarta", "jogja", "diy", "ntb", "ntt", "sumatra", "sumatera", "jawa",
   "kalimantan", "sulawesi", "babel", "bangka", "belitung", "kepri", "sumut", "sumbar", "sumsel", "jabar", "jateng", "jatim", "kaltim", "kalbar", "kalsel",
   "kalteng", "kaltara", "sulsel", "sulut", "sulteng", "sultra", "sulbar", "malut", "indonesia timur", "indonesia barat",
+  // Nama Inggris yang lazim pada dek berbahasa Inggris ("East Java", "nationwide"); uji 30 ide, 6 Des 2026.
+  "java", "sumatra island", "borneo", "celebes", "moluccas", "nationwide", "national", "greater jakarta", "eastern indonesia", "western indonesia",
 ];
 
 const KOTA = `

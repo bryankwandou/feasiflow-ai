@@ -53,7 +53,8 @@ export const PESAN_SAMPAH = "Isian ditolak sebelum analisis: ada isian yang koso
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 /** Karakter format tak terlihat (spasi lebar nol, penanda arah, BOM) dibuang agar isian "kosong terselubung" terbaca kosong. */
-const bersihkan = (s: unknown) => String(s ?? "").replace(/\p{Cf}/gu, "").trim();
+// Isian berupa objek atau larik bukan teks isian; tanpa ini String({}) menjadi "[object Object]" yang tampak seperti kata.
+const bersihkan = (s: unknown) => (s !== null && typeof s === "object" ? "" : String(s ?? "")).replace(/\p{Cf}/gu, "").replace(/^\[object \w+\]$/, "").trim();
 const nilai = (ide: Partial<Ide>, k: keyof Ide) => bersihkan(ide[k]);
 /** Bentuk pembanding: huruf dan angka saja, sehingga "Pedagang sayur." dan "pedagang sayur!" dianggap sama. */
 const inti = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -72,7 +73,8 @@ export function alasanSampah(teks: string): string {
   if (!t) return "";
   if (LOREM.test(t)) return "berisi teks pengisi lorem ipsum";
   if (KATA_KOSONG.test(norm(t).replace(/\s/g, ""))) return "berisi kata uji, bukan isi sebenarnya";
-  if (KETIKAN_ACAK.test(t.replace(/\s/g, ""))) return "berisi ketikan acak papan ketik";
+  // Diperiksa per kata: bila spasi dibuang, "Siswa SD" menjadi "siswasd" dan memuat "wasd" (uji 30 ide, 6 Des 2026).
+  if (t.split(/\s+/).some((w) => KETIKAN_ACAK.test(w))) return "berisi ketikan acak papan ketik";
   if (/([a-zÀ-ɏ])\1{3,}/i.test(t)) return "berisi huruf yang diulang-ulang";
   const huruf = t.toLowerCase().replace(/[^a-zÀ-ɏ]/g, "");
   if (huruf.length >= 8 && new Set(huruf).size <= 3) return "keragaman hurufnya terlalu rendah";
@@ -89,6 +91,20 @@ const SINGKATAN = new Set(["BMKG", "UMKM", "LPBBTI", "POJK", "AFPI", "AFSI", "BU
 
 /** Isian teks yang wajib memuat sedikitnya satu kata dikenal (kamus kecil + KBBI dasar). */
 const PERLU_KATA: (keyof Ide)[] = ["produk", "segmen", "saluran", "pendapatan", "biaya", "deskripsi", "rencana_gagal_bayar", "rencana_data", "calon_pelanggan", "tempat"];
+
+/**
+ * Kata di luar kamus yang bentuknya wajar diucapkan (misalnya "Instagram", "kripto", "investor", "Fishery").
+ * Kamus kecil saja menolak isian sah (uji 30 ide, 6 Des 2026). Ketikan acak tetap tertolak: potongan berulang
+ * ("kjhkjh", "liuhliuh"), tiga huruf hidup beruntun ("JUIIH..."), empat huruf mati beruntun, atau rasio huruf hidup janggal.
+ */
+export function kataWajar(w: string): boolean {
+  const h = w.toLowerCase();
+  if (!/^[a-z]{3,}$/.test(h)) return false;
+  if (/^(.{2,5})\1+$/.test(h)) return false;
+  if (/[aiueo]{3,}/.test(h) || /[^aiueoy]{4,}/.test(h)) return false;
+  const vokal = (h.match(/[aiueoy]/g) || []).length / h.length;
+  return vokal >= 0.2 && vokal <= 0.7;
+}
 
 /** Pemeriksaan deterministik tanpa LLM: rasio huruf hidup, angka-huruf campur acak, kata dikenal, dan wilayah Indonesia. */
 export function alasanTakBermakna(k: keyof Ide, v: string): string {
@@ -109,7 +125,7 @@ export function alasanTakBermakna(k: keyof Ide, v: string): string {
   if (k === "wilayah") return wilayahDikenal(v) ? "" : "wilayah tidak dikenali sebagai provinsi, kabupaten, atau kota di Indonesia";
   if (PERLU_KATA.includes(k)) {
     const kata = token.filter((w) => /[a-z]/i.test(w));
-    const dikenal = kata.filter(kataDikenal).length;
+    const dikenal = kata.filter((w) => kataDikenal(w) || kataWajar(w)).length;
     if (kata.length && !dikenal && !(k === "tempat" && wilayahDikenal(v))) return "tidak memuat kata bahasa Indonesia atau Inggris yang dikenal";
     // Deskripsi panjang yang hanya diselipi satu-dua kata dikenal (misalnya "pinjaman JUIIHLUHLIUHY KJHKJH") tetap acak.
     if (k === "deskripsi" && kata.length >= 4 && (dikenal < 2 || dikenal / kata.length < 0.2)) return "sebagian besar kata tidak bermakna";
