@@ -190,12 +190,12 @@ export const semuaLog = (maks = 20000) =>
  * Dipakai agar isian yang dikirim ulang (contoh demo yang sama) tidak menjalankan tiga agen lagi.
  */
 export const cariHasilSama = (ide: Ide) =>
-  aman<{ id: string; dibuat: string; hasil: HasilAnalisis } | null>(null, async () => {
-    const r = await sql()`SELECT id, dibuat, hasil FROM feasiflow_analisis
+  aman<{ id: string; dibuat: string; ide: Ide; hasil: HasilAnalisis } | null>(null, async () => {
+    const r = await sql()`SELECT id, dibuat, ide, hasil FROM feasiflow_analisis
       WHERE status = 'selesai' AND hasil IS NOT NULL AND hasil->'dipakai_ulang' IS NULL
         AND ide = ${JSON.stringify(ide)}::jsonb AND dibuat > now() - interval '24 hours'
       ORDER BY dibuat DESC LIMIT 1`;
-    return (r[0] as { id: string; dibuat: string; hasil: HasilAnalisis }) || null;
+    return (r[0] as { id: string; dibuat: string; ide: Ide; hasil: HasilAnalisis }) || null;
   });
 
 /** Menyimpan salinan hasil di bawah id sesi baru agar halaman hasil dan riwayat tetap dapat dibuka. */

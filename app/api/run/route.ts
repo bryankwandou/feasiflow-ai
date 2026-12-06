@@ -4,13 +4,42 @@ import { kunci } from "@/lib/tiga-agen/gemini";
 import type { HasilAnalisis, Ide } from "@/lib/tiga-agen/tipe";
 import { mulai, tuntas, gagal, tandaiDitolak, cariHasilSama, simpanSalinan } from "@/lib/tiga-agen/simpan";
 import { denganLog } from "@/lib/tiga-agen/log";
-import { VERSI } from "@/lib/tiga-agen/prompt";
+import { VERSI, VERSI_PROMPT } from "@/lib/tiga-agen/prompt";
+import { hitungSkor } from "@/lib/tiga-agen/kelas";
 import { bacaIde, jawabanKlarifikasi, periksaIsian } from "@/lib/tiga-agen/pemeriksa-isian";
 import { bacaRezimModal } from "@/lib/tiga-agen/dinamis";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 300;
+
+/** JSON dengan kunci terurut dan tanpa nilai kosong, untuk memastikan dua isian 100 persen sama. */
+function kanonik(v: unknown): string {
+  if (Array.isArray(v)) return "[" + v.map(kanonik).join(",") + "]";
+  if (v && typeof v === "object") {
+    return "{" + Object.keys(v as object).filter((k) => (v as Record<string, unknown>)[k] !== undefined).sort()
+      .map((k) => JSON.stringify(k) + ":" + kanonik((v as Record<string, unknown>)[k])).join(",") + "}";
+  }
+  return JSON.stringify(v);
+}
+
+/**
+ * Hasil lama hanya dipakai ulang bila diverifikasi ulang: isian 100 persen sama, sidik prompt dan rubrik sama dengan
+ * versi yang berjalan, skor dan kelas yang dihitung ulang dari skor indikator sama dengan yang tersimpan, dan
+ * pemeriksaan terakhir setiap fase (A1, A2, A3) lolos. Satu syarat gagal berarti analisis baru dijalankan.
+ */
+function verifikasiUlang(ide: Ide, ideLama: Ide, h: HasilAnalisis): boolean {
+  if (kanonik(ide) !== kanonik(ideLama)) return false;
+  if (kanonik(h.versi_prompt?.sha256) !== kanonik(VERSI_PROMPT.sha256)) return false;
+  if (!h.skor) return false;
+  const u = hitungSkor(h.skor);
+  if (u.kelas !== h.kelas || u.gugur !== !!h.aturan_gugur) return false;
+  if (h.dinamis?.S_diskret != null && Math.abs(u.S - h.dinamis.S_diskret) > 0.05) return false;
+  const akhir: Record<string, boolean> = {};
+  for (const p of h.pemeriksaan || []) akhir[p.fase] = p.lolos;
+  if (akhir["A3 ulang"] !== undefined) akhir.A3 = akhir["A3 ulang"];
+  return ["A1", "A2", "A3"].every((f) => akhir[f] === true);
+}
 
 // Antrian: batasi jumlah analisis yang berjalan bersamaan per instans.
 const MAKS = Number(process.env.MAX_CONCURRENT_RUNS ?? 4);
@@ -62,7 +91,7 @@ export async function POST(request: Request) {
   const bolehPakaiUlang = !saring && !lamanUji && (!rezimModal || rezimModal === "pojk40_2024") && !(body as { segar?: unknown }).segar;
   if (bolehPakaiUlang) {
     const lama = await cariHasilSama(ide);
-    if (lama) {
+    if (lama && verifikasiUlang(ide, lama.ide, lama.hasil)) {
       const { penyaringan: _s, ...isi } = lama.hasil;
       const salinan = { ...isi, cpu: undefined, dipakai_ulang: { dari: lama.id, dibuat: String(lama.dibuat) } } as HasilAnalisis;
       if (await simpanSalinan(sessionId, ide, salinan)) {
