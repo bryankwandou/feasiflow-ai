@@ -100,6 +100,40 @@ function Bagian({ nomor, judul, ket, children }: { nomor: string; judul: string;
   );
 }
 
+/**
+ * Menjalankan ulang tiga agen dengan isian yang sama tanpa memakai hasil tersimpan (segar: true),
+ * misalnya untuk menunjukkan keterulangan penilaian. Memakan kuota model dan CPU seperti analisis biasa.
+ */
+function AnalisisBaru({ h }: { h: HasilAnalisis }) {
+  const { sessionId } = useParams<{ sessionId: string }>();
+  const [sibuk, setSibuk] = useState(false);
+  const mulai = () => {
+    setSibuk(true);
+    let params: unknown = h.ide;
+    try {
+      const raw = sessionStorage.getItem(`params_${sessionId}`);
+      if (raw) params = JSON.parse(raw);
+    } catch { /* pakai isian dari hasil */ }
+    const baru = `sf_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    try {
+      sessionStorage.setItem(`params_${baru}`, JSON.stringify(params));
+      sessionStorage.setItem(`segar_${baru}`, "1");
+    } catch { /* penyimpanan peramban penuh */ }
+    window.location.assign(`/analyze/${baru}`);
+  };
+  return (
+    <button
+      type="button"
+      onClick={mulai}
+      disabled={sibuk}
+      className="mt-3 inline-flex items-center gap-2 rounded-full border border-line bg-white px-4 py-2 text-sm text-fg transition-colors hover:border-fg focus-ring disabled:opacity-50"
+    >
+      {sibuk && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
+      Jalankan analisis baru dengan isian yang sama
+    </button>
+  );
+}
+
 function Hasil({ h }: { h: HasilAnalisis }) {
   const { t, kode } = useBahasa();
   const laman = h.bukti.filter((b) => b.jalur !== "berkas");
@@ -450,10 +484,13 @@ function Hasil({ h }: { h: HasilAnalisis }) {
             ))}
           </ol>
           {h.dipakai_ulang && (
-            <p className="mt-6 text-sm text-muted leading-relaxed">
-              Isian ini sama persis dengan analisis {h.dipakai_ulang.dari} ({new Date(h.dipakai_ulang.dibuat).toLocaleString("id-ID")}),
-              sehingga hasilnya dipakai ulang tanpa menjalankan agen lagi. Angka waktu, panggilan, dan token di bawah berasal dari analisis tersebut.
-            </p>
+            <div className="mt-6">
+              <p className="text-sm text-muted leading-relaxed">
+                Isian ini sama persis dengan analisis {h.dipakai_ulang.dari} ({new Date(h.dipakai_ulang.dibuat).toLocaleString("id-ID")}),
+                sehingga hasilnya dipakai ulang tanpa menjalankan agen lagi. Angka waktu, panggilan, dan token di bawah berasal dari analisis tersebut.
+              </p>
+              <AnalisisBaru h={h} />
+            </div>
           )}
           <dl className="gelap rounded-xl grid grid-cols-2 sm:grid-cols-4 mt-6 divide-x divide-white/10">
             {[

@@ -62,6 +62,9 @@ export function LiveMonitor({ sessionId, onComplete }: Props) {
       if (raw) params = JSON.parse(raw);
     } catch { /* abaikan */ }
     const pengendali = new AbortController();
+    const segar = () => {
+      try { return sessionStorage.getItem(`segar_${sessionId}`) === "1"; } catch { return false; }
+    };
     const putaran = () => {
       try { return Number(sessionStorage.getItem(`putaran_${sessionId}`)) || 1; } catch { return 1; }
     };
@@ -113,7 +116,8 @@ export function LiveMonitor({ sessionId, onComplete }: Props) {
           res = await fetch("/api/run", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ params, sessionId, putaran: putaran() }),
+            // segar: diminta lewat tombol "Jalankan analisis baru"; server melewati hasil tersimpan.
+            body: JSON.stringify({ params, sessionId, putaran: putaran(), ...(segar() ? { segar: true } : {}) }),
             signal: pengendali.signal,
           });
           if (res.status === 409) { await tunggu(); return; }
