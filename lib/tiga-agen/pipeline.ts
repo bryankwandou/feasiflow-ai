@@ -15,6 +15,7 @@ import {
   skorRisiko as skorRisikoKode, TANDA_DATA, TANDA_GAGAL_BAYAR, teksRencana as teksRencanaKode, type AsalBlok,
 } from "./aturan-kode";
 import { agenLog, catatLog } from "./log";
+import { selisihCpu, titikCpu } from "./cpu";
 import { barisTanggal, PERAN_A1, PERAN_A1_SUNTING, PERAN_A2, PERAN_A3, VERSI_PROMPT } from "./prompt";
 import {
   BLOK_BMC,
@@ -70,6 +71,7 @@ function ambilJson(t: string): Record<string, unknown> {
 
 export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim, opsi: { saring?: string[]; rezimModal?: RezimModal; lamanUji?: string[] } = {}): Promise<HasilAnalisis> {
   const t0 = Date.now();
+  const c0 = titikCpu();
   const pakai: Record<string, Pakai> = {};
   const k = new Konteks(ide, pakai);
   // Penyaring kebocoran identitas untuk evaluasi; istilahnya tidak pernah dikirim ke model.
@@ -529,6 +531,7 @@ export async function jalankan(ide: Ide, sessionId: string, kirim: Kirim, opsi: 
     pakai,
     hitung: k.hitung,
     detik: Math.round((Date.now() - t0) / 1000),
+    cpu: selisihCpu(c0),
     model: { A1: modelUntuk("A1"), A2: modelUntuk("A2"), A3: modelUntuk("A3") },
     commit: process.env.FEASIFLOW_COMMIT_SHA || process.env.VERCEL_GIT_COMMIT_SHA || "",
     ...(k.saring.length ? { penyaringan: k.penyaringan, saring_aktif: k.saring.length } : {}),

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { Konteks } from "@/lib/tiga-agen/alat";
 import { bukaDenganPeramban, galatPeramban } from "@/lib/tiga-agen/peramban";
+import { selisihCpu, titikCpu } from "@/lib/tiga-agen/cpu";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,20 +20,30 @@ export async function GET(request: Request) {
   const u = searchParams.get("u");
   const k = new Konteks({ produk: "", segmen: "", wilayah: "", saluran: "", pendapatan: "", deskripsi: "" });
   const keluar: Record<string, unknown> = {};
-  if (q) keluar.pencarian = await k.cari_web({ daftar_kueri: [q.slice(0, 200)] });
+  if (q) {
+    const c0 = titikCpu();
+    const t0 = Date.now();
+    keluar.pencarian = await k.cari_web({ daftar_kueri: [q.slice(0, 200)] });
+    keluar.pencarian_ukur = { milidetik: Date.now() - t0, cpu: selisihCpu(c0) };
+  }
   if (u) {
+    const c0 = titikCpu();
+    const t0 = Date.now();
     const h = (await k.bacaSatu(u.slice(0, 500))) as Record<string, unknown>;
     const utuh = k.gudang.get(String(h.alamat))?.teks || "";
-    keluar.laman = { ...h, jumlah_karakter_tersimpan: utuh.length, awal_teks: utuh.slice(0, 400), akhir_teks: utuh.slice(-300) };
+    keluar.laman = { ...h, jumlah_karakter_tersimpan: utuh.length, awal_teks: utuh.slice(0, 400), akhir_teks: utuh.slice(-300),
+      milidetik: Date.now() - t0, cpu: selisihCpu(c0) };
   }
   if (p) {
     // Memaksa jalur Playwright (Chromium tanpa kepala) untuk membuktikan peramban hidup di server.
+    const c0 = titikCpu();
     const t0 = Date.now();
     const teks = await bukaDenganPeramban(p.slice(0, 500));
     keluar.peramban = {
       alamat: p,
       lingkungan: process.env.VERCEL ? "vercel" : "lokal",
       milidetik: Date.now() - t0,
+      cpu: selisihCpu(c0),
       jumlah_kata: teks.split(/\s+/).filter(Boolean).length,
       jumlah_karakter: teks.length,
       awal_teks: teks.slice(0, 400),
