@@ -106,6 +106,7 @@ function Bagian({ nomor, judul, ket, children }: { nomor: string; judul: string;
  */
 function AnalisisBaru({ h }: { h: HasilAnalisis }) {
   const { sessionId } = useParams<{ sessionId: string }>();
+  const { kode } = useBahasa();
   const [sibuk, setSibuk] = useState(false);
   const mulai = () => {
     setSibuk(true);
@@ -129,7 +130,7 @@ function AnalisisBaru({ h }: { h: HasilAnalisis }) {
       className="mt-3 inline-flex items-center gap-2 rounded-full border border-line bg-white px-4 py-2 text-sm text-fg transition-colors hover:border-fg focus-ring disabled:opacity-50"
     >
       {sibuk && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
-      Jalankan analisis baru dengan isian yang sama
+      {kode === "id" ? "Jalankan analisis baru dengan isian yang sama" : "Run a new analysis with the same input"}
     </button>
   );
 }
@@ -486,8 +487,9 @@ function Hasil({ h }: { h: HasilAnalisis }) {
           {h.dipakai_ulang && (
             <div className="mt-6">
               <p className="text-sm text-muted leading-relaxed">
-                Isian ini sama persis dengan analisis {h.dipakai_ulang.dari} ({new Date(h.dipakai_ulang.dibuat).toLocaleString("id-ID")}),
-                sehingga hasilnya dipakai ulang tanpa menjalankan agen lagi. Angka waktu, panggilan, dan token di bawah berasal dari analisis tersebut.
+                {kode === "id"
+                  ? `Isian ini sama persis dengan analisis ${h.dipakai_ulang.dari} (${new Date(h.dipakai_ulang.dibuat).toLocaleString("id-ID")}), sehingga hasilnya dipakai ulang tanpa menjalankan agen lagi. Angka waktu, panggilan, dan token di bawah berasal dari analisis tersebut.`
+                  : `This input is identical to analysis ${h.dipakai_ulang.dari} (${new Date(h.dipakai_ulang.dibuat).toLocaleString("en-GB")}), so its result was reused without running the agents again. The time, calls, and tokens below come from that analysis.`}
               </p>
               <AnalisisBaru h={h} />
             </div>
