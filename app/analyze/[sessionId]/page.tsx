@@ -449,6 +449,12 @@ function Hasil({ h }: { h: HasilAnalisis }) {
               </li>
             ))}
           </ol>
+          {h.dipakai_ulang && (
+            <p className="mt-6 text-sm text-muted leading-relaxed">
+              Isian ini sama persis dengan analisis {h.dipakai_ulang.dari} ({new Date(h.dipakai_ulang.dibuat).toLocaleString("id-ID")}),
+              sehingga hasilnya dipakai ulang tanpa menjalankan agen lagi. Angka waktu, panggilan, dan token di bawah berasal dari analisis tersebut.
+            </p>
+          )}
           <dl className="gelap rounded-xl grid grid-cols-2 sm:grid-cols-4 mt-6 divide-x divide-white/10">
             {[
               ["Waktu", `${h.detik} detik`],

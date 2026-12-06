@@ -185,6 +185,28 @@ export const semuaLog = (maks = 20000) =>
     (await sql()`SELECT * FROM feasiflow_log ORDER BY waktu DESC, id DESC LIMIT ${maks}`) as (BarisLog & { id: number })[]);
 
 /** Isian yang ditolak pemeriksa dicatat sebagai analisis berstatus 'ditolak', tanpa skor. */
+/**
+ * Analisis selesai terbaru (24 jam) dengan isian yang sama persis. Perbandingan jsonb mengabaikan urutan kunci.
+ * Dipakai agar isian yang dikirim ulang (contoh demo yang sama) tidak menjalankan tiga agen lagi.
+ */
+export const cariHasilSama = (ide: Ide) =>
+  aman<{ id: string; dibuat: string; hasil: HasilAnalisis } | null>(null, async () => {
+    const r = await sql()`SELECT id, dibuat, hasil FROM feasiflow_analisis
+      WHERE status = 'selesai' AND hasil IS NOT NULL AND hasil->'dipakai_ulang' IS NULL
+        AND ide = ${JSON.stringify(ide)}::jsonb AND dibuat > now() - interval '24 hours'
+      ORDER BY dibuat DESC LIMIT 1`;
+    return (r[0] as { id: string; dibuat: string; hasil: HasilAnalisis }) || null;
+  });
+
+/** Menyimpan salinan hasil di bawah id sesi baru agar halaman hasil dan riwayat tetap dapat dibuka. */
+export const simpanSalinan = (id: string, ide: Ide, h: HasilAnalisis) =>
+  aman<boolean>(false, async () => {
+    const r = await sql()`INSERT INTO feasiflow_analisis (id, status, ide, hasil, s, kelas, detik)
+      VALUES (${id}, 'selesai', ${JSON.stringify(ide)}::jsonb, ${JSON.stringify(h)}::jsonb, ${h.S}, ${h.kelas}, ${Math.round(h.detik)})
+      ON CONFLICT (id) DO NOTHING RETURNING id`;
+    return r.length > 0;
+  });
+
 export const tandaiDitolak = (id: string, ide: Ide, alasan: string) =>
   aman<void>(undefined, async () => {
     await sql()`INSERT INTO feasiflow_analisis (id, status, ide, galat) VALUES (${id}, 'ditolak', ${JSON.stringify(ide)}::jsonb, ${alasan.slice(0, 400)})

@@ -208,6 +208,8 @@ export interface HasilAnalisis {
   detik: number;
   /** Waktu CPU analisis (ms): node_ms proses Node, vm_ms seluruh mesin fungsi termasuk Chromium (null bila tanpa /proc). */
   cpu?: { node_ms: number; vm_ms: number | null };
+  /** Ada bila hasil ini salinan analisis sebelumnya dengan isian yang sama persis (hemat Active CPU dan token). */
+  dipakai_ulang?: { dari: string; dibuat: string };
   model: Record<string, string>;
   /** SHA commit GitHub yang dibangun (sama dengan /api/versi). */
   commit?: string;

@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { jalankan } from "@/lib/tiga-agen/pipeline";
 import { kunci } from "@/lib/tiga-agen/gemini";
-import type { Ide } from "@/lib/tiga-agen/tipe";
-import { mulai, tuntas, gagal, tandaiDitolak } from "@/lib/tiga-agen/simpan";
+import type { HasilAnalisis, Ide } from "@/lib/tiga-agen/tipe";
+import { mulai, tuntas, gagal, tandaiDitolak, cariHasilSama, simpanSalinan } from "@/lib/tiga-agen/simpan";
 import { denganLog } from "@/lib/tiga-agen/log";
 import { VERSI } from "@/lib/tiga-agen/prompt";
 import { bacaIde, jawabanKlarifikasi, periksaIsian } from "@/lib/tiga-agen/pemeriksa-isian";
@@ -56,6 +56,21 @@ export async function POST(request: Request) {
     );
   }
   ide = gerbang.ide;
+  // Isian yang sama persis dalam 24 jam memakai hasil tersimpan: hemat Active CPU dan token, jawaban instan,
+  // hasil sama dengan analisis aslinya. Tidak berlaku untuk evaluasi (saring, laman uji, rezim modal lama)
+  // dan dapat dimatikan dengan segar: true.
+  const bolehPakaiUlang = !saring && !lamanUji && (!rezimModal || rezimModal === "pojk40_2024") && !(body as { segar?: unknown }).segar;
+  if (bolehPakaiUlang) {
+    const lama = await cariHasilSama(ide);
+    if (lama) {
+      const { penyaringan: _s, ...isi } = lama.hasil;
+      const salinan = { ...isi, cpu: undefined, dipakai_ulang: { dari: lama.id, dibuat: String(lama.dibuat) } } as HasilAnalisis;
+      if (await simpanSalinan(sessionId, ide, salinan)) {
+        const teks = `data: ${JSON.stringify({ event: "complete", agent: "a3", progress: 100, data: salinan })}\n\n`;
+        return new Response(teks, { headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform" } });
+      }
+    }
+  }
   // Satu id hanya dijalankan sekali: muat ulang halaman tidak memulai analisis baru.
   if (!(await mulai(sessionId, ide))) {
     return NextResponse.json({ sudah_ada: true }, { status: 409 });
